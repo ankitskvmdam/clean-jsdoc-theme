@@ -1,5 +1,121 @@
 # @clean-jsdoc-theme/setu
 
+## 5.4.0
+
+### Patch Changes
+
+- 07c71c1: Keep the line breaks of an `@example` written in a CRLF source file (#369).
+
+  JSDoc turns each `\r\n` of a comment into a lone `\r`, and TypeDoc keeps the
+  `\r\n`. Either way the example's lines were joined by `\r` in the `.md` page and
+  `llms-full.txt`, highlighted as one line in the HTML, and an example written
+  with its own code fence was fenced twice. Doclet text is now normalised to `\n`
+  before pages are built, so a CRLF checkout (Windows, `core.autocrlf=true`)
+  builds the same site as an LF one.
+
+  A catalog extracted from a CRLF checkout of a TypeDoc project (or from doclets
+  fed to setu directly) may see a few multi-line descriptions marked changed
+  once.
+
+- 6b7085a: Keep the language of a fenced code block in a JSDoc description or README (#359).
+
+  JSDoc's markdown plugin marks a fence's language as a `lang-js` class on the
+  `<pre>`, which was dropped: the block rendered unhighlighted, and the page's
+  `.md` companion had a fence with no language. The language now survives.
+  ` ```iframe ` fences in the README now become embeds, as documented, and a
+  `<playground>` container in a doc comment or the README gets its code's
+  language. A ` ```js playground ` fence in a doc comment is still a plain (now
+  highlighted) block, as JSDoc drops the `playground` word: use `<playground>` or
+  `@playground` there.
+
+- 850654b: Fix two text artefacts in search excerpts and page descriptions (#385).
+
+  Search excerpts now leave out every inline code span, whatever its backtick
+  count. A double-backtick span used to leave its content (or a stray backtick)
+  behind. Unmatched backticks stay as the literal text the page shows.
+
+  Page descriptions no longer get a space before punctuation that follows inline
+  markup: `<code>Array</code>, maybe` reads "Array, maybe", not "Array , maybe".
+  Only block-level tags (`<p>`, `<li>`, `<br>`, ...) separate words now.
+
+- 27fe014: Quote frontmatter values that a YAML parser would misread (#384).
+
+  The frontmatter in each page's `.md` companion now double-quotes any value a
+  plain YAML scalar can't carry. A description like `See #123 for details` used
+  to be cut off at the ` #`, which YAML reads as a comment. Values that end in
+  `:`, have leading or trailing whitespace or control characters, or look like a
+  boolean, null, number or date (`true`, `yes`, `404`, `2001-12-14`) are quoted
+  too, so they read back as the same string. The rendered HTML is unchanged.
+
+- 237cec0: Give guide, tutorial and README pages a description (#370).
+
+  A docs page's frontmatter `description` was dropped, and pages without one got
+  none, so they had no <meta name="description">, search subtitle or llms.txt
+  summary. The frontmatter value is now carried through; otherwise the first prose
+  paragraph is used (plain text, inline tags reduced to their label, footnote
+  markers and link-only rows skipped, max 300 characters).
+
+  The companion `.md` output no longer applies `basePath` to text inside a page's
+  frontmatter: a description quoting `<Link href="/x">` stays as typed, and a
+  lone code fence in a frontmatter value no longer pairs with a fence in the body
+  and leaves the links between them without the base.
+
+- bad534c: Keep `<sub>`, `<sup>` and other inline HTML that has no Markdown form (#360).
+
+  `H<sub>2</sub>O` in a doc comment, README or tutorial used to render as "H2O":
+  the HTML round-trip kept only the text. `<sub>`, `<sup>`, `<abbr>`, `<mark>`,
+  `<small>`, `<ins>`, `<u>`, `<cite>`, `<dfn>`, `<time>`, `<data>`, `<bdi>`,
+  `<bdo>`, ruby annotations and a `<span>` with a `lang`, `dir` or `title` now
+  reach the page as written. Only `title`, `lang` and `dir` attributes are kept
+  (plus `datetime`, `value` and an http(s) or relative `cite` where they apply);
+  `class`, `style`, event handlers and the rest are dropped. `<mark>` and `<u>`
+  are no longer turned into italics.
+
+  `<details>` stays collapsible, with its `<summary>` and `open` attribute;
+  it used to be flattened to plain paragraphs. Headings inside a `<details>`
+  get no id or anchor link and don't appear in the page's table of contents. A
+  `<details>` inside a table cell, a heading or inline markup is still flattened
+  to its text.
+
+  Search text and excerpts join the text of these elements to their neighbours
+  (`H2O`, not `H 2 O`).
+
+- 2e24990: Keep a ` ```js playground ` fence where it was written (#362).
+
+  In a list item it used to be moved out after the list, ending the list; in a
+  blockquote (or a `> [!TIP]` callout) it stayed a plain code block. It is now a
+  playground in place, in list items, nested lists, blockquotes, callouts and
+  `<details>`.
+
+  A playground fence in a file with Windows (CRLF) line endings is now lowered
+  too; it used to stay a plain code block. A fence directly inside an HTML block
+  with no blank line around it (`<div>` on the line before) is now literal text,
+  as any fenced code block there is; add blank lines to get the playground. Under
+  an HTML table cell, heading or emphasis, the fence stays a plain code block.
+
+- d2af915: Keep search-index extraction fast on very large pages (#383).
+
+  Building the search text and excerpt of a page with several million characters
+  slowed down far more than its size: 8 MB of whitespace-heavy text took about
+  2 seconds. It now takes about 0.1 seconds, and the time grows in step with the
+  page. The output is unchanged.
+
+- 0631e12: Keep footnote numbers out of "On this page" labels and heading search titles (#357).
+
+  `## Intro[^1]` was listed as `Intro1`. The label is now `Intro`; the anchor stays
+  `#intro1`, matching the rendered heading and GitHub.
+
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/bhasha@5.4.0
+
 ## 5.3.0
 
 ### Patch Changes

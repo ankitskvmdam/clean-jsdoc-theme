@@ -1,5 +1,27 @@
 # @clean-jsdoc-theme/aadesh
 
+## 5.4.0
+
+### Patch Changes
+
+- Updated dependencies [07c71c1]
+- Updated dependencies [6b7085a]
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [27fe014]
+- Updated dependencies [237cec0]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [2e24990]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [0631e12]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/setu@5.4.0
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/bhasha@5.4.0
+
 ## 5.3.0
 
 ### Patch Changes
