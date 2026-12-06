@@ -1,5 +1,68 @@
 # @clean-jsdoc-theme/typedoc
 
+## 5.4.0
+
+### Minor Changes
+
+- c03f4b8: The TypeDoc plugin now applies the color and custom CSS/JS options (#352).
+
+  `colors`, `darkColors`, `customCss`, `customJs`, `customCssFile`,
+  `customJsFile` and `hashCustomAssets` in `cleanJsdocTheme` now work as they do
+  under JSDoc: the palettes merge per key over the defaults, and custom files are
+  copied to `_assets/` and linked under `basePath`. These options no longer warn
+  `opts/unsupported-in-typedoc`. `progress`, `readme` and `tutorials` still do,
+  because TypeDoc has its own way to do each.
+
+  `colors` and `darkColors` are now recognized theme keys. A near-miss typo such
+  as `color` gets a "did you mean" hint, which fails the build under `strict` in
+  JSDoc too. A v4 `theme_opts.colors` now gets the "move it up to `opts.colors`"
+  hint.
+
+### Patch Changes
+
+- eb422aa: Fail the build when no page could be rendered (#401).
+
+  A build where every page failed used to exit 0 and replace the site with one
+  that had no pages. It now stops with one error (failure count plus the first
+  failure), exits non-zero, and leaves the output directory untouched. A build
+  where only some pages fail still skips them with a warning.
+
+- 9c605c5: TypeDoc: the names of `projectDocuments` that span directories are POSIX-normalised, so a `cleanJsdocTheme.docs` page at the same path wins the collision on Windows too (and the losing document's images are no longer copied). A missing image in a project document is now reported once, by TypeDoc's own "relative path … is not a file" warning (so `validation.invalidPath` governs it), in both normal and `entryPointStrategy: "packages"` mode (#397).
+- bc1fe92: Content-hash the TypeDoc favicon (#418).
+
+  The TypeDoc bridge copied the favicon to a fixed `_assets/favicon.<ext>`, so a
+  changed icon could stay cached. It is now written as
+  `_assets/<name>.<hash>.<ext>`, the same content-hashed name the JSDoc bridge
+  uses, and the `<link rel="icon">` points at it (with `basePath` applied once).
+
+- 39a9106: Copy the local images of TypeDoc project documents into `_assets/` (#378).
+
+  A page from `projectDocuments` or `@document` kept its local image srcs
+  (`![](./pic.png)`, raw `<img src="./pic.png">`) verbatim, so the image was never
+  copied and showed broken. These images now go through the same content-hashed
+  `_assets/` pipeline as the `docs` directory, resolved relative to the document's
+  own file, with `basePath` applied once.
+
+- Updated dependencies [07c71c1]
+- Updated dependencies [6b7085a]
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [77fdc0b]
+- Updated dependencies [27fe014]
+- Updated dependencies [237cec0]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [2e24990]
+- Updated dependencies [245d67e]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [0631e12]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/setu@5.4.0
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/dwar@5.4.0
+
 ## 5.3.0
 
 ### Patch Changes
