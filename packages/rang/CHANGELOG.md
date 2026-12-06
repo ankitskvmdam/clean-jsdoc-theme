@@ -1,5 +1,20 @@
 # @clean-jsdoc-theme/rang
 
+## 5.4.0
+
+### Patch Changes
+
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/bhasha@5.4.0
+
 ## 5.3.0
 
 ### Patch Changes

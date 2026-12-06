@@ -1,5 +1,105 @@
 # @clean-jsdoc-theme/dwar
 
+## 5.4.0
+
+### Patch Changes
+
+- 850654b: Fix two text artefacts in search excerpts and page descriptions (#385).
+
+  Search excerpts now leave out every inline code span, whatever its backtick
+  count. A double-backtick span used to leave its content (or a stray backtick)
+  behind. Unmatched backticks stay as the literal text the page shows.
+
+  Page descriptions no longer get a space before punctuation that follows inline
+  markup: `<code>Array</code>, maybe` reads "Array, maybe", not "Array , maybe".
+  Only block-level tags (`<p>`, `<li>`, `<br>`, ...) separate words now.
+
+- eb422aa: Fail the build when no page could be rendered (#401).
+
+  A build where every page failed used to exit 0 and replace the site with one
+  that had no pages. It now stops with one error (failure count plus the first
+  failure), exits non-zero, and leaves the output directory untouched. A build
+  where only some pages fail still skips them with a warning.
+
+- 77fdc0b: Highlight fenced code blocks whose language is written in upper or mixed case (#415).
+
+  A block opened with ` ```JS `, `~~~TS` or ` ```C# ` used to render as plain text,
+  because the highlighter matches language names case-sensitively. The language is
+  now matched case-insensitively, including aliases such as `C#` and `C++`. The
+  `.md` output keeps the language exactly as written, and unknown languages still
+  render as plain text.
+
+- 237cec0: Give guide, tutorial and README pages a description (#370).
+
+  A docs page's frontmatter `description` was dropped, and pages without one got
+  none, so they had no <meta name="description">, search subtitle or llms.txt
+  summary. The frontmatter value is now carried through; otherwise the first prose
+  paragraph is used (plain text, inline tags reduced to their label, footnote
+  markers and link-only rows skipped, max 300 characters).
+
+  The companion `.md` output no longer applies `basePath` to text inside a page's
+  frontmatter: a description quoting `<Link href="/x">` stays as typed, and a
+  lone code fence in a frontmatter value no longer pairs with a fence in the body
+  and leaves the links between them without the base.
+
+- bad534c: Keep `<sub>`, `<sup>` and other inline HTML that has no Markdown form (#360).
+
+  `H<sub>2</sub>O` in a doc comment, README or tutorial used to render as "H2O":
+  the HTML round-trip kept only the text. `<sub>`, `<sup>`, `<abbr>`, `<mark>`,
+  `<small>`, `<ins>`, `<u>`, `<cite>`, `<dfn>`, `<time>`, `<data>`, `<bdi>`,
+  `<bdo>`, ruby annotations and a `<span>` with a `lang`, `dir` or `title` now
+  reach the page as written. Only `title`, `lang` and `dir` attributes are kept
+  (plus `datetime`, `value` and an http(s) or relative `cite` where they apply);
+  `class`, `style`, event handlers and the rest are dropped. `<mark>` and `<u>`
+  are no longer turned into italics.
+
+  `<details>` stays collapsible, with its `<summary>` and `open` attribute;
+  it used to be flattened to plain paragraphs. Headings inside a `<details>`
+  get no id or anchor link and don't appear in the page's table of contents. A
+  `<details>` inside a table cell, a heading or inline markup is still flattened
+  to its text.
+
+  Search text and excerpts join the text of these elements to their neighbours
+  (`H2O`, not `H 2 O`).
+
+- 245d67e: Keep frontmatter out of the search index when a value contains `---` (#393).
+
+  A page whose title or description held `---` (for example `title: a --- b`)
+  had the rest of its frontmatter indexed as page text and shown in search
+  excerpts. The frontmatter now ends only at a `---` on its own line, the same
+  rule the page renderer uses, including for CRLF files. Rendered HTML is
+  unchanged for generated pages; a CRLF, empty or end-of-file-closed frontmatter
+  block is now also recognised by the comment and backtick pre-passes and
+  `llms-full.txt`.
+
+- d2af915: Keep search-index extraction fast on very large pages (#383).
+
+  Building the search text and excerpt of a page with several million characters
+  slowed down far more than its size: 8 MB of whitespace-heavy text took about
+  2 seconds. It now takes about 0.1 seconds, and the time grows in step with the
+  page. The output is unchanged.
+
+- d723012: Fix two leftovers of dropping HTML comments from page bodies (#380).
+
+  A table whose header row holds a comment with a `|` in it (`<!-- a | b --> h | i`)
+  is now read as a table. The page used to fail with "Unexpected end of file in
+  expression" when a later row held a comment that ran across lines.
+
+  An image's alt text no longer shows `/**/` where a comment stood in its label:
+  `![a <!-- x --> b](p.png)` now has the alt `"a  b"`. Alt text that holds `/* */`
+  of its own is left as written.
+
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/rang@5.4.0
+
 ## 5.3.0
 
 ### Patch Changes

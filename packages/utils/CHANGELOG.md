@@ -1,5 +1,94 @@
 # @clean-jsdoc-theme/utils
 
+## 5.4.0
+
+### Patch Changes
+
+- 850654b: Fix two text artefacts in search excerpts and page descriptions (#385).
+
+  Search excerpts now leave out every inline code span, whatever its backtick
+  count. A double-backtick span used to leave its content (or a stray backtick)
+  behind. Unmatched backticks stay as the literal text the page shows.
+
+  Page descriptions no longer get a space before punctuation that follows inline
+  markup: `<code>Array</code>, maybe` reads "Array, maybe", not "Array , maybe".
+  Only block-level tags (`<p>`, `<li>`, `<br>`, ...) separate words now.
+
+- eb422aa: Fail the build when no page could be rendered (#401).
+
+  A build where every page failed used to exit 0 and replace the site with one
+  that had no pages. It now stops with one error (failure count plus the first
+  failure), exits non-zero, and leaves the output directory untouched. A build
+  where only some pages fail still skips them with a warning.
+
+- d92d653: Stop the HTML comment scan from failing on a single tag of several million characters (#382).
+
+  The scan threw `RangeError: Maximum call stack size exceeded` on such a tag,
+  closed or not, when the text also held a `<!--`. It now reads the tag in time
+  that grows in step with its size, and its output for every other input is
+  unchanged. Other scans can still fail on a single tag beyond about 8 MB; that
+  is tracked separately.
+
+- bad534c: Keep `<sub>`, `<sup>` and other inline HTML that has no Markdown form (#360).
+
+  `H<sub>2</sub>O` in a doc comment, README or tutorial used to render as "H2O":
+  the HTML round-trip kept only the text. `<sub>`, `<sup>`, `<abbr>`, `<mark>`,
+  `<small>`, `<ins>`, `<u>`, `<cite>`, `<dfn>`, `<time>`, `<data>`, `<bdi>`,
+  `<bdo>`, ruby annotations and a `<span>` with a `lang`, `dir` or `title` now
+  reach the page as written. Only `title`, `lang` and `dir` attributes are kept
+  (plus `datetime`, `value` and an http(s) or relative `cite` where they apply);
+  `class`, `style`, event handlers and the rest are dropped. `<mark>` and `<u>`
+  are no longer turned into italics.
+
+  `<details>` stays collapsible, with its `<summary>` and `open` attribute;
+  it used to be flattened to plain paragraphs. Headings inside a `<details>`
+  get no id or anchor link and don't appear in the page's table of contents. A
+  `<details>` inside a table cell, a heading or inline markup is still flattened
+  to its text.
+
+  Search text and excerpts join the text of these elements to their neighbours
+  (`H2O`, not `H 2 O`).
+
+- d2af915: Keep search-index extraction fast on very large pages (#383).
+
+  Building the search text and excerpt of a page with several million characters
+  slowed down far more than its size: 8 MB of whitespace-heavy text took about
+  2 seconds. It now takes about 0.1 seconds, and the time grows in step with the
+  page. The output is unchanged.
+
+- 8d2d1cf: Warn when a `sectionOrder` label matches no sidebar section (#352).
+
+  A label that is not a built-in kind label, nor a `@category` or doc group in the
+  build, is reported with a "did you mean" hint when one is close
+  (`Clases` → `Classes`). Built-in labels with no pages (such as `Events`) and v4's
+  `Global` are accepted. The check runs under JSDoc only; `sectionOrder` has no
+  effect under TypeDoc. With `strict`, the warning fails the build, so a project
+  that sets `strict` and lists a stale label now fails until the label is fixed.
+
+- d723012: Fix two leftovers of dropping HTML comments from page bodies (#380).
+
+  A table whose header row holds a comment with a `|` in it (`<!-- a | b --> h | i`)
+  is now read as a table. The page used to fail with "Unexpected end of file in
+  expression" when a later row held a comment that ran across lines.
+
+  An image's alt text no longer shows `/**/` where a comment stood in its label:
+  `![a <!-- x --> b](p.png)` now has the alt `"a  b"`. Alt text that holds `/* */`
+  of its own is left as written.
+
+- c03f4b8: The TypeDoc plugin now applies the color and custom CSS/JS options (#352).
+
+  `colors`, `darkColors`, `customCss`, `customJs`, `customCssFile`,
+  `customJsFile` and `hashCustomAssets` in `cleanJsdocTheme` now work as they do
+  under JSDoc: the palettes merge per key over the defaults, and custom files are
+  copied to `_assets/` and linked under `basePath`. These options no longer warn
+  `opts/unsupported-in-typedoc`. `progress`, `readme` and `tutorials` still do,
+  because TypeDoc has its own way to do each.
+
+  `colors` and `darkColors` are now recognized theme keys. A near-miss typo such
+  as `color` gets a "did you mean" hint, which fails the build under `strict` in
+  JSDoc too. A v4 `theme_opts.colors` now gets the "move it up to `opts.colors`"
+  hint.
+
 ## 5.3.0
 
 ### Patch Changes

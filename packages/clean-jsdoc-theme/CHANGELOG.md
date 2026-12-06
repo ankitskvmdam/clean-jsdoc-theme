@@ -1,5 +1,212 @@
 # clean-jsdoc-theme
 
+## 5.4.0
+
+### Patch Changes
+
+- 07c71c1: Keep the line breaks of an `@example` written in a CRLF source file (#369).
+
+  JSDoc turns each `\r\n` of a comment into a lone `\r`, and TypeDoc keeps the
+  `\r\n`. Either way the example's lines were joined by `\r` in the `.md` page and
+  `llms-full.txt`, highlighted as one line in the HTML, and an example written
+  with its own code fence was fenced twice. Doclet text is now normalised to `\n`
+  before pages are built, so a CRLF checkout (Windows, `core.autocrlf=true`)
+  builds the same site as an LF one.
+
+  A catalog extracted from a CRLF checkout of a TypeDoc project (or from doclets
+  fed to setu directly) may see a few multi-line descriptions marked changed
+  once.
+
+- 6b7085a: Keep the language of a fenced code block in a JSDoc description or README (#359).
+
+  JSDoc's markdown plugin marks a fence's language as a `lang-js` class on the
+  `<pre>`, which was dropped: the block rendered unhighlighted, and the page's
+  `.md` companion had a fence with no language. The language now survives.
+  ` ```iframe ` fences in the README now become embeds, as documented, and a
+  `<playground>` container in a doc comment or the README gets its code's
+  language. A ` ```js playground ` fence in a doc comment is still a plain (now
+  highlighted) block, as JSDoc drops the `playground` word: use `<playground>` or
+  `@playground` there.
+
+- 850654b: Fix two text artefacts in search excerpts and page descriptions (#385).
+
+  Search excerpts now leave out every inline code span, whatever its backtick
+  count. A double-backtick span used to leave its content (or a stray backtick)
+  behind. Unmatched backticks stay as the literal text the page shows.
+
+  Page descriptions no longer get a space before punctuation that follows inline
+  markup: `<code>Array</code>, maybe` reads "Array, maybe", not "Array , maybe".
+  Only block-level tags (`<p>`, `<li>`, `<br>`, ...) separate words now.
+
+- eb422aa: Fail the build when no page could be rendered (#401).
+
+  A build where every page failed used to exit 0 and replace the site with one
+  that had no pages. It now stops with one error (failure count plus the first
+  failure), exits non-zero, and leaves the output directory untouched. A build
+  where only some pages fail still skips them with a warning.
+
+- 77fdc0b: Highlight fenced code blocks whose language is written in upper or mixed case (#415).
+
+  A block opened with ` ```JS `, `~~~TS` or ` ```C# ` used to render as plain text,
+  because the highlighter matches language names case-sensitively. The language is
+  now matched case-insensitively, including aliases such as `C#` and `C++`. The
+  `.md` output keeps the language exactly as written, and unknown languages still
+  render as plain text.
+
+- 27fe014: Quote frontmatter values that a YAML parser would misread (#384).
+
+  The frontmatter in each page's `.md` companion now double-quotes any value a
+  plain YAML scalar can't carry. A description like `See #123 for details` used
+  to be cut off at the ` #`, which YAML reads as a comment. Values that end in
+  `:`, have leading or trailing whitespace or control characters, or look like a
+  boolean, null, number or date (`true`, `yes`, `404`, `2001-12-14`) are quoted
+  too, so they read back as the same string. The rendered HTML is unchanged.
+
+- 237cec0: Give guide, tutorial and README pages a description (#370).
+
+  A docs page's frontmatter `description` was dropped, and pages without one got
+  none, so they had no <meta name="description">, search subtitle or llms.txt
+  summary. The frontmatter value is now carried through; otherwise the first prose
+  paragraph is used (plain text, inline tags reduced to their label, footnote
+  markers and link-only rows skipped, max 300 characters).
+
+  The companion `.md` output no longer applies `basePath` to text inside a page's
+  frontmatter: a description quoting `<Link href="/x">` stays as typed, and a
+  lone code fence in a frontmatter value no longer pairs with a fence in the body
+  and leaves the links between them without the base.
+
+- d92d653: Stop the HTML comment scan from failing on a single tag of several million characters (#382).
+
+  The scan threw `RangeError: Maximum call stack size exceeded` on such a tag,
+  closed or not, when the text also held a `<!--`. It now reads the tag in time
+  that grows in step with its size, and its output for every other input is
+  unchanged. Other scans can still fail on a single tag beyond about 8 MB; that
+  is tracked separately.
+
+- bad534c: Keep `<sub>`, `<sup>` and other inline HTML that has no Markdown form (#360).
+
+  `H<sub>2</sub>O` in a doc comment, README or tutorial used to render as "H2O":
+  the HTML round-trip kept only the text. `<sub>`, `<sup>`, `<abbr>`, `<mark>`,
+  `<small>`, `<ins>`, `<u>`, `<cite>`, `<dfn>`, `<time>`, `<data>`, `<bdi>`,
+  `<bdo>`, ruby annotations and a `<span>` with a `lang`, `dir` or `title` now
+  reach the page as written. Only `title`, `lang` and `dir` attributes are kept
+  (plus `datetime`, `value` and an http(s) or relative `cite` where they apply);
+  `class`, `style`, event handlers and the rest are dropped. `<mark>` and `<u>`
+  are no longer turned into italics.
+
+  `<details>` stays collapsible, with its `<summary>` and `open` attribute;
+  it used to be flattened to plain paragraphs. Headings inside a `<details>`
+  get no id or anchor link and don't appear in the page's table of contents. A
+  `<details>` inside a table cell, a heading or inline markup is still flattened
+  to its text.
+
+  Search text and excerpts join the text of these elements to their neighbours
+  (`H2O`, not `H 2 O`).
+
+- 2e24990: Keep a ` ```js playground ` fence where it was written (#362).
+
+  In a list item it used to be moved out after the list, ending the list; in a
+  blockquote (or a `> [!TIP]` callout) it stayed a plain code block. It is now a
+  playground in place, in list items, nested lists, blockquotes, callouts and
+  `<details>`.
+
+  A playground fence in a file with Windows (CRLF) line endings is now lowered
+  too; it used to stay a plain code block. A fence directly inside an HTML block
+  with no blank line around it (`<div>` on the line before) is now literal text,
+  as any fenced code block there is; add blank lines to get the playground. Under
+  an HTML table cell, heading or emphasis, the fence stays a plain code block.
+
+- 245d67e: Keep frontmatter out of the search index when a value contains `---` (#393).
+
+  A page whose title or description held `---` (for example `title: a --- b`)
+  had the rest of its frontmatter indexed as page text and shown in search
+  excerpts. The frontmatter now ends only at a `---` on its own line, the same
+  rule the page renderer uses, including for CRLF files. Rendered HTML is
+  unchanged for generated pages; a CRLF, empty or end-of-file-closed frontmatter
+  block is now also recognised by the comment and backtick pre-passes and
+  `llms-full.txt`.
+
+- d2af915: Keep search-index extraction fast on very large pages (#383).
+
+  Building the search text and excerpt of a page with several million characters
+  slowed down far more than its size: 8 MB of whitespace-heavy text took about
+  2 seconds. It now takes about 0.1 seconds, and the time grows in step with the
+  page. The output is unchanged.
+
+- 8d2d1cf: Warn when a `sectionOrder` label matches no sidebar section (#352).
+
+  A label that is not a built-in kind label, nor a `@category` or doc group in the
+  build, is reported with a "did you mean" hint when one is close
+  (`Clases` → `Classes`). Built-in labels with no pages (such as `Events`) and v4's
+  `Global` are accepted. The check runs under JSDoc only; `sectionOrder` has no
+  effect under TypeDoc. With `strict`, the warning fails the build, so a project
+  that sets `strict` and lists a stale label now fails until the label is fixed.
+
+- f7e70fc: Remove the unused `templates.default.strict` lookup (#368).
+
+  JSDoc never passes the `templates` block to the theme's options, so a
+  `"templates": { "default": { "strict": true } }` config was never strict. Set
+  `opts.strict: true` to make option problems fail the build.
+
+- d723012: Fix two leftovers of dropping HTML comments from page bodies (#380).
+
+  A table whose header row holds a comment with a `|` in it (`<!-- a | b --> h | i`)
+  is now read as a table. The page used to fail with "Unexpected end of file in
+  expression" when a later row held a comment that ran across lines.
+
+  An image's alt text no longer shows `/**/` where a comment stood in its label:
+  `![a <!-- x --> b](p.png)` now has the alt `"a  b"`. Alt text that holds `/* */`
+  of its own is left as written.
+
+- 0631e12: Keep footnote numbers out of "On this page" labels and heading search titles (#357).
+
+  `## Intro[^1]` was listed as `Intro1`. The label is now `Intro`; the anchor stays
+  `#intro1`, matching the rendered heading and GitHub.
+
+- c03f4b8: The TypeDoc plugin now applies the color and custom CSS/JS options (#352).
+
+  `colors`, `darkColors`, `customCss`, `customJs`, `customCssFile`,
+  `customJsFile` and `hashCustomAssets` in `cleanJsdocTheme` now work as they do
+  under JSDoc: the palettes merge per key over the defaults, and custom files are
+  copied to `_assets/` and linked under `basePath`. These options no longer warn
+  `opts/unsupported-in-typedoc`. `progress`, `readme` and `tutorials` still do,
+  because TypeDoc has its own way to do each.
+
+  `colors` and `darkColors` are now recognized theme keys. A near-miss typo such
+  as `color` gets a "did you mean" hint, which fails the build under `strict` in
+  JSDoc too. A v4 `theme_opts.colors` now gets the "move it up to `opts.colors`"
+  hint.
+
+- 9c605c5: TypeDoc: the names of `projectDocuments` that span directories are POSIX-normalised, so a `cleanJsdocTheme.docs` page at the same path wins the collision on Windows too (and the losing document's images are no longer copied). A missing image in a project document is now reported once, by TypeDoc's own "relative path … is not a file" warning (so `validation.invalidPath` governs it), in both normal and `entryPointStrategy: "packages"` mode (#397).
+- bc1fe92: Content-hash the TypeDoc favicon (#418).
+
+  The TypeDoc bridge copied the favicon to a fixed `_assets/favicon.<ext>`, so a
+  changed icon could stay cached. It is now written as
+  `_assets/<name>.<hash>.<ext>`, the same content-hashed name the JSDoc bridge
+  uses, and the `<link rel="icon">` points at it (with `basePath` applied once).
+
+- Updated dependencies [07c71c1]
+- Updated dependencies [6b7085a]
+- Updated dependencies [850654b]
+- Updated dependencies [eb422aa]
+- Updated dependencies [77fdc0b]
+- Updated dependencies [27fe014]
+- Updated dependencies [237cec0]
+- Updated dependencies [d92d653]
+- Updated dependencies [bad534c]
+- Updated dependencies [2e24990]
+- Updated dependencies [245d67e]
+- Updated dependencies [d2af915]
+- Updated dependencies [8d2d1cf]
+- Updated dependencies [d723012]
+- Updated dependencies [0631e12]
+- Updated dependencies [c03f4b8]
+  - @clean-jsdoc-theme/setu@5.4.0
+  - @clean-jsdoc-theme/utils@5.4.0
+  - @clean-jsdoc-theme/dwar@5.4.0
+  - @clean-jsdoc-theme/rang@5.4.0
+  - @clean-jsdoc-theme/bhasha@5.4.0
+
 ## 5.3.0
 
 ### Minor Changes
