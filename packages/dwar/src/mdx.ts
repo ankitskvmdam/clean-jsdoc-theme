@@ -522,20 +522,23 @@ export function findStrayBackticks(
   const masked = maskHtmlComments(source, comments);
   const { strayTicks } = mdxCodeRanges(bodyStart ? masked.slice(bodyStart) : masked);
   // One forward pass over the newlines for all the strays (they come in order).
+  // `lineEnd` (the newline ending the current line, -1 on the last line) is
+  // looked up once per line, not once per stray: many strays on one long line
+  // would otherwise rescan the rest of that line for each of them.
   let line = 1;
   let lineStart = 0;
+  let lineEnd = source.indexOf('\n');
   for (const tick of strayTicks) {
     const idx = tick.start + bodyStart;
-    for (let nl = source.indexOf('\n', lineStart); nl !== -1 && nl < idx; ) {
+    while (lineEnd !== -1 && lineEnd < idx) {
       line++;
-      lineStart = nl + 1;
-      nl = source.indexOf('\n', lineStart);
+      lineStart = lineEnd + 1;
+      lineEnd = source.indexOf('\n', lineStart);
     }
-    const nextNl = source.indexOf('\n', idx);
     out.push({
       line,
       column: idx - lineStart + 1,
-      lineText: source.slice(lineStart, nextNl === -1 ? source.length : nextNl),
+      lineText: source.slice(lineStart, lineEnd === -1 ? source.length : lineEnd),
     });
   }
   return out;
