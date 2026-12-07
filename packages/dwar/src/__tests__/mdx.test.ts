@@ -12,6 +12,7 @@ import {
   signatureParamRanges,
   stripHtmlComments,
 } from '../mdx';
+import { frontmatterLength } from '../frontmatter';
 import { expectLinearScaling, PERF_TEST_TIMEOUT } from './linear-scaling';
 
 describe('signatureParamRanges', () => {
@@ -330,6 +331,16 @@ describe('findStrayBackticks', () => {
     expect(stray[0].line).toBe(2);
     expect(stray[0].column).toBe(6); // the backtick after "open "
     expect(stray[0].lineText).toBe('open `unclosed here');
+  });
+
+  it('places several strays on one line and on the last line', () => {
+    const stray = findStrayBackticks('a ` b `` c\n\nd\n\ne ``` f ` g');
+    expect(stray.map(({ line, column, lineText }) => [line, column, lineText])).toEqual([
+      [1, 3, 'a ` b `` c'],
+      [1, 7, 'a ` b `` c'],
+      [5, 3, 'e ``` f ` g'],
+      [5, 9, 'e ``` f ` g'],
+    ]);
   });
 
   it('does not flag a span that legitimately crosses a single line break', () => {
@@ -1015,11 +1026,13 @@ describe('the pre-passes read fenced code the way MDX does (#372)', () => {
   // on prose without backticks, tildes or backslashes (no fence, no span, no
   // escape) the rewrite must give the same output.
   describe('prose reads as before', () => {
-    const REF_FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
+    // Frontmatter is not what these oracles compare: they skip it by the same
+    // rule as the passes (frontmatter.test.ts pins that rule to
+    // remark-frontmatter, which also closes the block at `---` + spaces/tabs).
+    const refFrontmatter = (source: string): string => source.slice(0, frontmatterLength(source));
     const referenceBraces = (source: string): string => {
-      const fm = REF_FRONTMATTER.exec(source);
-      const prefix = fm ? fm[0] : '';
-      const body = fm ? source.slice(fm[0].length) : source;
+      const prefix = refFrontmatter(source);
+      const body = source.slice(prefix.length);
       const re =
         /(```[\s\S]*?```|~~~[\s\S]*?~~~)|((?<!\\)<\/?[A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][\w-]*(?:="[^"]*"|='[^']*')?)*\s*\/?>)|(?<![`\\])(`+)(?:[^\n]|\n(?![ \t\r]*\n))*?(?<![`\\])\3(?!`)|(\{\/\*(\n[ \t>]*)?\*\/\})|([{}])/g;
       return (
@@ -1039,9 +1052,8 @@ describe('the pre-passes read fenced code the way MDX does (#372)', () => {
       );
     };
     const referenceEsm = (source: string): string => {
-      const fm = REF_FRONTMATTER.exec(source);
-      const prefix = fm ? fm[0] : '';
-      const body = fm ? source.slice(fm[0].length) : source;
+      const prefix = refFrontmatter(source);
+      const body = source.slice(prefix.length);
       const re =
         /(```[\s\S]*?```|~~~[\s\S]*?~~~)|((?<!\\)<\/?[A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][\w-]*(?:="[^"]*"|='[^']*')?)*\s*\/?>)|(?<![`\\])(`+)(?:[^\n]|\n(?![ \t\r]*\n))*?(?<![`\\])\3(?!`)|^(import|export)(?=\s)/gm;
       return (
@@ -1056,10 +1068,10 @@ describe('the pre-passes read fenced code the way MDX does (#372)', () => {
       source: string
     ): { line: number; column: number; lineText: string }[] => {
       const out: { line: number; column: number; lineText: string }[] = [];
-      const fm = REF_FRONTMATTER.exec(source);
+      const fmLength = refFrontmatter(source).length;
       const re =
         /(```[\s\S]*?```|~~~[\s\S]*?~~~)|(?<![`\\])((`+)(?:[^\n]|\n(?![ \t\r]*\n))*?(?<![`\\])\3(?!`))|(?<![`\\])(`+)/g;
-      re.lastIndex = fm ? fm[0].length : 0;
+      re.lastIndex = fmLength;
       let m: RegExpExecArray | null;
       while ((m = re.exec(source)) !== null) {
         if (m[4] === undefined) continue;
@@ -1081,6 +1093,14 @@ describe('the pre-passes read fenced code the way MDX does (#372)', () => {
         '&#x69;mport a\n<X a="\nimport b" />\n'
       );
       expect(referenceStrays('a `b\n\nc')).toEqual([{ line: 1, column: 3, lineText: 'a `b' }]);
+    });
+
+    // The seeded corpus found this: remark-frontmatter closes the block at a
+    // `---` followed by a tab, so `import x` is YAML and must stay as written.
+    it('keeps a line inside frontmatter closed by `---` + tab', () => {
+      const source = '---\nimport x\n>\n---\t\n\nimport y\n';
+      expect(escapeEsmLookalikes(source)).toBe('---\nimport x\n>\n---\t\n\n&#x69;mport y\n');
+      expect(referenceEsm(source)).toBe(escapeEsmLookalikes(source));
     });
 
     it('gives the same output on seeded random prose', () => {
