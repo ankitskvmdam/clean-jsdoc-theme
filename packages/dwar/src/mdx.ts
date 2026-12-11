@@ -13,7 +13,7 @@ import { h, Fragment } from 'preact';
 import { jsx, jsxs } from 'preact/jsx-runtime';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkGfm from 'remark-gfm';
-import { bundledLanguagesInfo, createHighlighter } from 'shiki';
+import { createHighlighter } from 'shiki';
 import type { SignatureHighlighter } from '@clean-jsdoc-theme/rang';
 import {
   htmlCommentRanges,
@@ -21,6 +21,7 @@ import {
   mdxCodeRanges,
   slugifyHeading,
   type HtmlCommentRange,
+  type ShikiGrammar,
   type TextRange,
 } from '@clean-jsdoc-theme/utils';
 import {
@@ -30,6 +31,15 @@ import {
   remarkInlineTags,
   remarkLiteralExpressions,
 } from './mdx-literal';
+import {
+  KNOWN_SHIKI_LANGS,
+  SPECIAL_SHIKI_LANGS,
+  embeddedClosure,
+  resolveUserLangs,
+  type ShikiLang,
+} from './shiki-langs';
+
+export type { ShikiLang } from './shiki-langs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyComponent = ComponentType<any>;
@@ -38,31 +48,20 @@ export interface MdxComponentMap {
   [key: string]: AnyComponent;
 }
 
-/** Light/dark Shiki theme names, sourced from `ThemeTokens.shiki`. */
+/**
+ * Light/dark Shiki theme names plus any user grammars/aliases, sourced from
+ * `ThemeTokens.shiki`.
+ */
 export interface ShikiThemes {
   light: string;
   dark: string;
+  langs?: ShikiGrammar[];
+  langAlias?: Record<string, string>;
 }
 
 export interface CompiledMdx {
   Component: AnyComponent;
 }
-
-/**
- * Every shiki-known language id + alias, lowercased. Built once from shiki's
- * `bundledLanguagesInfo` — a small metadata array (ids/aliases/names), NOT the
- * grammars, so reading it is cheap and does not trigger grammar loading. Used to
- * filter the code-fence languages a site actually uses down to the set shiki can
- * highlight (see {@link collectUsedLangs}).
- */
-const KNOWN_SHIKI_LANGS: Set<string> = (() => {
-  const set = new Set<string>();
-  for (const entry of bundledLanguagesInfo) {
-    set.add(entry.id.toLowerCase());
-    for (const alias of entry.aliases ?? []) set.add(alias.toLowerCase());
-  }
-  return set;
-})();
 
 /**
  * Common documentation languages always loaded for shiki, regardless of what a
@@ -86,6 +85,19 @@ const COMMON_LANGS: readonly string[] = [
   'markdown',
   'diff',
 ];
+
+/**
+ * The fence names the user's config adds, mapped to the language id shiki
+ * should highlight them as (a grammar's `name`, or an alias's bundled target).
+ * `undefined` without user config, so the common path stays a plain set lookup.
+ */
+function userLangIds(shiki?: ShikiThemes): Map<string, string> | undefined {
+  const user = resolveUserLangs(shiki).langs;
+  if (user.size === 0) return undefined;
+  const out = new Map<string, string>();
+  for (const [fence, lang] of user) out.set(fence, typeof lang === 'string' ? lang : lang.name);
+  return out;
+}
 
 /**
  * Report the language of every fence opener in `body` to `add`, lowercased:
@@ -184,15 +196,29 @@ function scanFenceLangs(body: string, add: (lang: string) => void): void {
  * This loads only this curated set (~a dozen-plus grammars) instead of eagerly
  * loading all 235 bundled languages (~4.3s) on the first highlight, while still
  * guaranteeing the common languages always work. Unknown/`text` fences are
- * dropped and fall back to plain text at highlight time.
+ * dropped and fall back to plain text at highlight time. Fences matching a
+ * user grammar (`shiki.langs`) or alias (`shiki.langAlias`) add that grammar,
+ * or the bundled language the alias points at.
  */
-export function collectUsedLangs(bodies: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
+export function collectUsedLangs(bodies: readonly string[], shiki?: ShikiThemes): ShikiLang[] {
+  const user = resolveUserLangs(shiki).langs;
+  const grammars = shiki?.langs ?? [];
+  const seen = new Set<ShikiLang>();
+  const out: ShikiLang[] = [];
   const add = (lang: string): void => {
-    if (seen.has(lang) || !KNOWN_SHIKI_LANGS.has(lang)) return;
-    seen.add(lang);
-    out.push(lang);
+    const target = user.get(lang) ?? (KNOWN_SHIKI_LANGS.has(lang) ? lang : undefined);
+    if (target === undefined || seen.has(target)) return;
+    if (typeof target === 'string') {
+      seen.add(target);
+      if (!SPECIAL_SHIKI_LANGS.has(target)) out.push(target);
+      return;
+    }
+    // A grammar's embedded languages must load with it, or shiki rejects it.
+    for (const dep of embeddedClosure(target, grammars)) {
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      out.push(dep);
+    }
   };
 
   // Always include the common documentation languages.
@@ -691,10 +717,14 @@ function rehypeSlugHeadings() {
  * rehype-shiki matches the class against the loaded languages case-sensitively,
  * so ```JS / ~~~TS / ```C# would fall back to plain text even though
  * `collectUsedLangs` loaded `js` / `ts` / `c#`. Aliases need no mapping — shiki
- * resolves `c#` → csharp itself. Unknown languages are left as written (plain
- * text, as before). Only the hast is touched; the `.md` info string is not.
+ * resolves `c#` → csharp itself. User fence names (`shiki.langs` aliases,
+ * `shiki.langAlias` keys) are rewritten to their language id here instead of
+ * passing `langAlias` to shiki: rehype-shiki shares one process-wide
+ * highlighter, which only takes aliases when it's first created. Unknown
+ * languages are left as written (plain text, as before). Only the hast is
+ * touched; the `.md` info string is not.
  */
-function rehypeNormalizeCodeLang() {
+function rehypeNormalizeCodeLang(user?: Map<string, string>) {
   const prefix = 'language-';
   const walk = (node: HastNode): void => {
     if (node.type === 'element' && node.tagName === 'pre') {
@@ -704,7 +734,9 @@ function rehypeNormalizeCodeLang() {
         code.properties.className = classes.map((c: unknown) => {
           if (typeof c !== 'string' || !c.startsWith(prefix)) return c;
           const lower = c.slice(prefix.length).toLowerCase();
-          return KNOWN_SHIKI_LANGS.has(lower) ? prefix + lower : c;
+          // user names first: aliases are rewritten to the id shiki knows
+          const id = user?.get(lower) ?? (KNOWN_SHIKI_LANGS.has(lower) ? lower : undefined);
+          return id ? prefix + id : c;
         });
       }
       return;
@@ -718,7 +750,7 @@ export async function compileMdxToComponent(
   source: string,
   components: MdxComponentMap,
   shiki: ShikiThemes,
-  langs: readonly string[],
+  langs: readonly ShikiLang[],
   comments?: readonly HtmlCommentRange[]
 ): Promise<CompiledMdx> {
   // `comments`: the page's HTML-comment ranges when the caller already has them
@@ -778,7 +810,7 @@ export async function compileMdxToComponent(
       // (headings carry no code, but order keeps the pass independent).
       rehypeSlugHeadings,
       // Before Shiki: its language lookup is case-sensitive (#415).
-      rehypeNormalizeCodeLang,
+      [rehypeNormalizeCodeLang, userLangIds(shiki)],
       [
         rehypeShiki,
         {
@@ -786,7 +818,8 @@ export async function compileMdxToComponent(
           defaultColor: 'light',
           defaultLanguage: 'text',
           fallbackLanguage: 'text',
-          langs: [...langs],
+          // User grammars are plain objects; shiki validates them on load.
+          langs: [...langs] as never[],
         },
       ],
     ],

@@ -15,7 +15,14 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve as resolvePath } from 'node:path';
-import type { OutputFile, ThemeColors } from '@clean-jsdoc-theme/dwar';
+import {
+  resolveShikiLangs as resolveDwarShikiLangs,
+  type OutputFile,
+  type ShikiLangOptions,
+  type ThemeColors,
+} from '@clean-jsdoc-theme/dwar';
+
+export type { ShikiLangOptions } from '@clean-jsdoc-theme/dwar';
 import type { CleanJsdocThemeBlock } from './options';
 
 /** Where an option problem is reported (the writer's strict-aware `optionLog`). */
@@ -182,4 +189,18 @@ export async function resolveCustomAssets(
     },
     files: [...cssAssets.files, ...jsAssets.files],
   };
+}
+
+/**
+ * Validate `cleanJsdocTheme.shiki` (see dwar's `resolveShikiLangs`): grammar
+ * paths resolve against the working directory, and problems go to `logger`.
+ */
+export function resolveShikiLangs(
+  raw: unknown,
+  logger: WarnSink
+): Promise<ShikiLangOptions | undefined> {
+  return resolveDwarShikiLangs(raw, {
+    read: (path) => readFile(resolvePath(path), 'utf8'),
+    warn: (message) => logger.warn(`[clean-jsdoc-theme] ${message}`),
+  });
 }

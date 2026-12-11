@@ -729,6 +729,55 @@ cleanJsdocTheme: {
 不明な keys と非 string の値は無視されます。`darkColors` を完全に省略すると、dark
 mode は `colors` の妥当な bg/fg 入れ替えに fallback します。
 
+### `shiki`
+
+shiki が bundle していない言語の code fence を highlight します。`langs` には
+[TextMate grammar](https://shiki.style/guide/load-lang) の file（`.tmLanguage.json`）
+を列挙します。grammar の `name` またはその `aliases` のいずれかに一致する fence は、
+その grammar で highlight されます。`langAlias` は追加の fence 名を、bundled または
+`langs` の language id に対応付けます。
+
+**期待される値:** 省略可能な `langs`（path、または path の array。各 path は build
+を実行する directory からの相対 path）と `langAlias`（`fence 名 → language id` の
+object）を持つ object。
+
+<tabs group="tool">
+
+<tab label="JSDoc (jsdoc.json)">
+
+```json5
+opts: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+<tab label="TypeDoc (typedoc.json)">
+
+```json5
+cleanJsdocTheme: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+</tabs>
+
+読み込めない grammar、`name`/`scopeName` がない grammar、shiki が load できない
+grammar は warning を出して skip されるため、それを使わない page を壊すことは
+ありません。未知の言語を指す alias は warning を出して無視され、その fence は plain
+text として表示されます。alias は別の alias や、shiki の `ansi` と `text` を指すことも
+できます。`name` に space を含む grammar は fence に書けないため、`aliases` か
+`langAlias` の entry を追加してください。
+
 ### `scrollbar`
 
 scrollbar（page と、sidebar やある code block のような scrollable panel）の表示方法

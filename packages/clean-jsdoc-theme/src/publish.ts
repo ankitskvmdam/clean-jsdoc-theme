@@ -28,6 +28,7 @@ import type {
   ThemeColors,
   ThemeConfig,
 } from '@clean-jsdoc-theme/dwar';
+import type { ShikiLangOptions } from '@clean-jsdoc-theme/dwar';
 import type {
   DocInput,
   MenuItem,
@@ -237,6 +238,13 @@ interface JSDocOpts {
    * keep the default dark palette.
    */
   darkColors?: unknown;
+  /**
+   * Extra syntax highlighting (`"opts": { "shiki": { ... } }`). `langs` lists
+   * TextMate grammar files (`.tmLanguage.json`, relative to the working
+   * directory) for languages shiki doesn't bundle; `langAlias` maps extra fence
+   * names to a language id, e.g. `{ "ml": "mylang" }`.
+   */
+  shiki?: unknown;
   /**
    * Project README as HTML. JSDoc renders the Markdown README (`-R`/`opts.readme`
    * or one found in the source paths) and replaces this with the resulting HTML
@@ -524,7 +532,8 @@ function resolveTheme(
   siteName: SiteName | undefined,
   fonts: ValidatedFonts,
   basePath: string,
-  locale?: string
+  locale?: string,
+  shiki?: ShikiLangOptions
 ): ThemeConfig {
   const aiPrompt =
     typeof opts.aiPrompt === 'string' && opts.aiPrompt.trim() ? opts.aiPrompt.trim() : undefined;
@@ -552,6 +561,7 @@ function resolveTheme(
       colors: { ...defaultTheme.tokens.colors, ...(colors ?? {}) },
       darkColors: { ...defaultTheme.tokens.darkColors, ...(darkColors ?? {}) },
       fonts: resolveFontSet(fonts, locale),
+      shiki: { ...defaultTheme.tokens.shiki, ...(shiki ?? {}) },
       ...(siteName ? { siteName } : {}),
     },
   };
@@ -1252,6 +1262,25 @@ export function normalizeColors(raw: unknown): Partial<ThemeColors> | undefined 
     if (typeof v === 'string' && v.trim().length > 0) out[key] = v.trim();
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Validate `opts.shiki` from `jsdoc.json` (see dwar's `resolveShikiLangs`):
+ * grammar paths resolve against the working directory, and problems are
+ * reported through `warn` (errors under `strict`).
+ */
+export async function resolveShikiLangs(
+  raw: unknown,
+  warn: WarnSink = consoleWarn
+): Promise<ShikiLangOptions | undefined> {
+  if (raw === undefined) return undefined;
+  const dwar = await loadDep<typeof import('@clean-jsdoc-theme/dwar')>('@clean-jsdoc-theme/dwar', [
+    'resolveShikiLangs',
+  ]);
+  return dwar.resolveShikiLangs(raw, {
+    read: (path) => readFile(resolvePath(path), 'utf8'),
+    warn: (message) => warn(`clean-jsdoc-theme: ${message}`),
+  });
 }
 
 /** Extensions we treat as "source" worth emitting a viewer page for. */
@@ -2613,6 +2642,8 @@ async function runPublish(
   // Site-wide custom <meta> tags. Validated/normalized here (junk dropped +
   // warned); dwar does the escaping + de-dupe against its head defaults.
   const meta = normalizeMeta(opts.meta, warnOption);
+  // User grammar files are read here (the I/O layer) so render() stays pure.
+  const shikiLangs = await resolveShikiLangs(opts.shiki, warnOption);
   // Every option has been resolved by now; under strict, stop before rendering
   // or writing anything if any of them had a problem.
   failOnStrictOptionErrors();
@@ -2624,7 +2655,7 @@ async function runPublish(
   const result = await progress.stage('Rendering site', () =>
     render(manifest, {
       theme: {
-        ...resolveTheme(opts, siteName, fonts, basePath, buildSpec?.locale),
+        ...resolveTheme(opts, siteName, fonts, basePath, buildSpec?.locale, shikiLangs),
         ...customAssets.theme,
         ...(footer ? { footer } : {}),
         ...(favicon ? { favicon: favicon.href } : {}),
