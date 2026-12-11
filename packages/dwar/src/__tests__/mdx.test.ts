@@ -74,6 +74,48 @@ describe('collectUsedLangs', () => {
     expect(langs).not.toContain('not-a-real-lang');
   });
 
+  const grammar = { name: 'mylang', scopeName: 'source.mylang', aliases: ['ml'], patterns: [] };
+  const shiki = { light: 'github-light', dark: 'github-dark', langs: [grammar] };
+
+  it('adds a user grammar once, by name or alias', () => {
+    const langs = collectUsedLangs(['```mylang\nx\n```', '```ML\ny\n```'], shiki);
+    expect(langs.filter((l) => l === grammar)).toHaveLength(1);
+    expect(langs).not.toContain('mylang');
+  });
+
+  it('leaves out a user grammar no fence uses', () => {
+    expect(collectUsedLangs(['```js\nx\n```'], shiki)).not.toContain(grammar);
+  });
+
+  it('resolves langAlias to a bundled language or a user grammar', () => {
+    const langs = collectUsedLangs(['```other\nx\n```', '```basic\ny\n```'], {
+      ...shiki,
+      langAlias: { other: 'mylang', basic: 'vb', broken: 'not-a-real-lang' },
+    });
+    expect(langs).toContain(grammar);
+    expect(langs).toContain('vb');
+    expect(langs).not.toContain('not-a-real-lang');
+  });
+
+  it('adds what a used grammar embeds, and nothing for a special-language alias', () => {
+    const host = { ...grammar, name: 'host', aliases: [], embeddedLangs: ['python', 'mylang'] };
+    const langs = collectUsedLangs(['```host\nx\n```', '```term\ny\n```'], {
+      ...shiki,
+      langs: [host, grammar],
+      langAlias: { term: 'ansi' },
+    });
+    expect(langs).toContain('python');
+    expect(langs.indexOf(grammar)).toBeLessThan(langs.indexOf(host));
+    expect(langs).not.toContain('ansi');
+  });
+
+  it('matches user config on a whole fence token, dots included', () => {
+    const dotted = { ...grammar, name: 'vb.net', aliases: [] };
+    expect(collectUsedLangs(['```vb.net\nx\n```'], { ...shiki, langs: [dotted] })).toContain(
+      dotted
+    );
+  });
+
   // #420: every fence form MDX parses must reach the grammar set, or the fence
   // renders as plain text unless another fence on the site uses the language.
   it.each<[string, string, string]>([

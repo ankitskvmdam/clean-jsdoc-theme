@@ -721,6 +721,55 @@ cleanJsdocTheme: {
 Unknown keys and non-string values are ignored. If you omit `darkColors`
 entirely, dark mode falls back to a sensible bg/fg swap of `colors`.
 
+### `shiki`
+
+Highlight code fences in languages shiki doesn't bundle. `langs` lists
+[TextMate grammar](https://shiki.style/guide/load-lang) files
+(`.tmLanguage.json`); a fence matching a grammar's `name` or one of its
+`aliases` is highlighted with it. `langAlias` maps extra fence names to a
+language id, either bundled or from `langs`.
+
+**Expected:** an object with optional `langs` (a path or an array of paths,
+each relative to the directory the build runs from) and `langAlias` (an object
+of `fence name → language id`).
+
+<tabs group="tool">
+
+<tab label="JSDoc (jsdoc.json)">
+
+```json5
+opts: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+<tab label="TypeDoc (typedoc.json)">
+
+```json5
+cleanJsdocTheme: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+</tabs>
+
+A grammar that can't be read, has no `name`/`scopeName`, or that shiki fails
+to load is skipped with a warning, so it can't break pages that don't use it.
+An alias that points at an unknown language is ignored with a warning, and its
+fences render as plain text. Aliases may point at other aliases, and at shiki's
+`ansi` and `text`. A grammar whose `name` contains a space can't be named in a
+fence, so give it `aliases` or a `langAlias` entry.
+
 ### `scrollbar`
 
 Controls how the scrollbar (page and any scrollable panel, e.g. the sidebar or

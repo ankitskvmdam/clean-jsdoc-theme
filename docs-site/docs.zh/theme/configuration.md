@@ -706,6 +706,52 @@ cleanJsdocTheme: {
 未知的键和非字符串值会被忽略。如果你完全省略 `darkColors`，
 深色模式会回退到对 `colors` 进行合理的 bg/fg 互换。
 
+### `shiki`
+
+为 shiki 未内置的语言高亮代码块。`langs` 列出
+[TextMate grammar](https://shiki.style/guide/load-lang) 文件（`.tmLanguage.json`）；
+与某个 grammar 的 `name` 或其任一 `aliases` 匹配的代码块会用该 grammar 高亮。
+`langAlias` 把额外的代码块名称映射到某个语言 id，可以是内置语言，也可以来自 `langs`。
+
+**预期值：** 一个对象，包含可选的 `langs`（一个路径或路径数组，每个路径相对于运行
+构建的目录）和 `langAlias`（`代码块名称 → 语言 id` 的对象）。
+
+<tabs group="tool">
+
+<tab label="JSDoc (jsdoc.json)">
+
+```json5
+opts: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+<tab label="TypeDoc (typedoc.json)">
+
+```json5
+cleanJsdocTheme: {
+  shiki: {
+    langs: ["./grammars/mylang.tmLanguage.json"],
+    langAlias: { ml: "mylang" },
+  },
+}
+```
+
+</tab>
+
+</tabs>
+
+无法读取、缺少 `name`/`scopeName`，或 shiki 无法加载的 grammar 会被跳过并给出警告，
+因此不会破坏未使用它的页面。指向未知语言的 alias 会被忽略并给出警告，其代码块按纯
+文本显示。alias 可以指向其他 alias，也可以指向 shiki 的 `ansi` 和 `text`。`name`
+中包含空格的 grammar 无法在代码块中直接使用，请为它添加 `aliases` 或一个
+`langAlias` 条目。
+
 ### `scrollbar`
 
 控制滚动条（页面以及任何可滚动面板，例如侧边栏或代码块）的呈现方式。

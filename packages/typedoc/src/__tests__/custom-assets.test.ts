@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { normalizeColors, resolveCustomAssets } from '../custom-assets';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { normalizeColors, resolveCustomAssets, resolveShikiLangs } from '../custom-assets';
 
 describe('normalizeColors (#352)', () => {
   it('keeps known palette keys with non-empty string values, trimming them', () => {
@@ -140,5 +140,28 @@ describe('resolveCustomAssets (#352)', () => {
     expect(out.theme).toEqual({ customCss: 'body { color: red; }' });
     expect(out.files).toEqual([]);
     expect(warnings).toEqual([]);
+  });
+});
+
+// The first call loads dwar and shiki's WASM engine, which is slow on a loaded runner.
+describe('resolveShikiLangs', { timeout: 60_000 }, () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'cjt-typedoc-shiki-'));
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads grammar files and reports problems through the logger', async () => {
+    const grammar = { name: 'mylang', scopeName: 'source.mylang', patterns: [] };
+    const fp = join(dir, 'mylang.tmLanguage.json');
+    await writeFile(fp, JSON.stringify(grammar), 'utf8');
+    const warn = vi.fn();
+    expect(await resolveShikiLangs({ langs: [fp, join(dir, 'missing.json')] }, { warn })).toEqual({
+      langs: [grammar],
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/^\[clean-jsdoc-theme\] could not read/);
   });
 });
