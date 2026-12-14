@@ -1,5 +1,47 @@
 # @clean-jsdoc-theme/utils
 
+## 5.5.0
+
+### Minor Changes
+
+- 03b5cdb: Add a `shiki` option for highlighting languages shiki doesn't bundle.
+
+  `shiki.langs` takes TextMate grammar files (`.tmLanguage.json`), and
+  `shiki.langAlias` maps extra fence names to a bundled or custom language. Fences
+  in those languages used to render as plain text.
+
+### Patch Changes
+
+- 2213491: JSDoc inline tags inside code are left as written (#363).
+
+  A `{@link …}` shown in an `@example`, a fenced code block, an inline code span,
+  a JSX attribute or the frontmatter is no longer rewritten. Tags in prose are
+  still shown as inline code, as before, and a tag whose text holds a URL or
+  other Markdown is shown as one code span. In a table row, a code span now ends
+  at the cell boundary, as GFM reads it, so its braces are escaped like other
+  prose.
+
+- dd5f7b3: Rebuild the cached island bundle when any package it bundles changes (#376).
+
+  The on-disk island cache (`node_modules/.cache/clean-jsdoc-theme`) was keyed
+  only on dwar's island entries, rang's output and the preact version. A change
+  in `@clean-jsdoc-theme/utils` or another bundled dependency left the old
+  browser code in place after an upgrade. The cache entry now records the
+  bundled `@clean-jsdoc-theme/*` files by content, each third-party package by
+  its version (`package.json`) and where every package import resolves, and is
+  reused only while all of these are unchanged. Entries written by earlier
+  versions are ignored.
+
+- 091300f: Read fenced code the way MDX does when escaping braces and `import`/`export` lines and when warning about unbalanced backticks (#372).
+
+  A four-backtick fence around three-backtick lines, or an odd number of fence
+  lines, no longer gives a false "unbalanced inline-code backtick" warning, a
+  visible `\{` in the code, or a page that fails to compile. Fences that MDX closes on an
+  indented closer, fences in list items and quotes, and unclosed fences are read
+  the same way too. These passes also no longer fail on a single code span or
+  tag of several megabytes, and the backtick check no longer slows down on pages
+  with many unbalanced backticks.
+
 ## 5.4.0
 
 ### Patch Changes
