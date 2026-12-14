@@ -1,5 +1,50 @@
 # @clean-jsdoc-theme/setu
 
+## 5.5.0
+
+### Patch Changes
+
+- b370d95: Show the members of a nested class documented with `@alias` (#374).
+
+  JSDoc leaves the methods, getters, statics, nested classes, events and typedefs
+  of an aliased `Ns.Foo = class {…}` (or an aliased ES5 `Ns.Foo = function`, or an
+  aliased class exported from a `@module`) under the original name, so the alias
+  page showed only its constructor and fields. They now appear on the alias page,
+  and links by either name (`{@link Ns.Foo#m}`, `{@link Other#m}`) resolve there.
+  An aliased global class is no longer listed as a member of its original
+  namespace. Pages of containers nested under the original name move under the
+  alias, so their URLs change (for example `ns/foo/opts` becomes `other/opts`, and
+  `ns/in/foo/inner` becomes `ns/pub/inner`), and their translation slot keys move
+  with them. The TypeDoc flavor is unchanged.
+
+- 68ef6ff: List global functions under "Functions" on the Globals page (#375).
+
+  The Globals page reused the class page's section titles, so every global
+  function sat under "Instance Methods" and every global variable under
+  "Instance Fields". They are now headed "Functions" and "Members", and global
+  constants, which used to fall under "Other", are listed under "Members" too.
+  This also covers methods of a class expression passed as an argument or used
+  as an object property value, which JSDoc reports as global functions. The
+  Globals page's section links change accordingly: `#instance-methods` becomes
+  `#functions` and `#instance-fields` becomes `#members`. Class, module and
+  namespace pages are unchanged, and so is the TypeDoc flavour.
+
+- 989b69e: Hide a `@private` constructor on a class tagged `@public`, `@protected` or `@package` (#373).
+
+  A class comment with an explicit access tag (or `@access …`) and a `@private`
+  ES6 `constructor` still showed the Constructor section, the constructor's
+  description and parameters, and its other tags such as `@since`. The class page
+  now keeps its Modifiers line and hides only the constructor, as it already did
+  for a class with no access tag. A public constructor on such a class is still
+  shown, and `--private` shows the private one again. The TypeDoc flavor is unchanged.
+
+- Updated dependencies [03b5cdb]
+- Updated dependencies [2213491]
+- Updated dependencies [dd5f7b3]
+- Updated dependencies [091300f]
+  - @clean-jsdoc-theme/utils@5.5.0
+  - @clean-jsdoc-theme/bhasha@5.5.0
+
 ## 5.4.0
 
 ### Patch Changes

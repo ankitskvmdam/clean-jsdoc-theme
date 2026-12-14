@@ -1,5 +1,86 @@
 # @clean-jsdoc-theme/dwar
 
+## 5.5.0
+
+### Minor Changes
+
+- 03b5cdb: Add a `shiki` option for highlighting languages shiki doesn't bundle.
+
+  `shiki.langs` takes TextMate grammar files (`.tmLanguage.json`), and
+  `shiki.langAlias` maps extra fence names to a bundled or custom language. Fences
+  in those languages used to render as plain text.
+
+### Patch Changes
+
+- 38ca2bd: Braces in documentation text are always shown as written (#363).
+
+  Outside code, a `{…}` in a page is never treated as an MDX expression, including
+  on a line where a backtick in a link title, a tag attribute or a bare URL made
+  the brace escaping read the line differently from MDX. An attribute written
+  `a={…}` keeps `{…}` as its string value, a spread attribute `{...x}` is dropped,
+  and an `import`/`export` block shows as text.
+
+- e839ae8: Highlight code fences whose language was missed when choosing which grammars to load (#420).
+
+  A fence inside a blockquote, on a list item's first line or in a footnote
+  definition, a fence of four or more backticks or tildes, and a fence with a space
+  before the language rendered as plain text when no other fence on the site used
+  that language. The language scan now reads every fence form, in time that grows
+  in step with the page size.
+
+- 2213491: JSDoc inline tags inside code are left as written (#363).
+
+  A `{@link …}` shown in an `@example`, a fenced code block, an inline code span,
+  a JSX attribute or the frontmatter is no longer rewritten. Tags in prose are
+  still shown as inline code, as before, and a tag whose text holds a URL or
+  other Markdown is shown as one code span. In a table row, a code span now ends
+  at the cell boundary, as GFM reads it, so its braces are escaped like other
+  prose.
+
+- dd5f7b3: Rebuild the cached island bundle when any package it bundles changes (#376).
+
+  The on-disk island cache (`node_modules/.cache/clean-jsdoc-theme`) was keyed
+  only on dwar's island entries, rang's output and the preact version. A change
+  in `@clean-jsdoc-theme/utils` or another bundled dependency left the old
+  browser code in place after an upgrade. The cache entry now records the
+  bundled `@clean-jsdoc-theme/*` files by content, each third-party package by
+  its version (`package.json`) and where every package import resolves, and is
+  reused only while all of these are unchanged. Entries written by earlier
+  versions are ignored.
+
+- 091300f: Read fenced code the way MDX does when escaping braces and `import`/`export` lines and when warning about unbalanced backticks (#372).
+
+  A four-backtick fence around three-backtick lines, or an odd number of fence
+  lines, no longer gives a false "unbalanced inline-code backtick" warning, a
+  visible `\{` in the code, or a page that fails to compile. Fences that MDX closes on an
+  indented closer, fences in list items and quotes, and unclosed fences are read
+  the same way too. These passes also no longer fail on a single code span or
+  tag of several megabytes, and the backtick check no longer slows down on pages
+  with many unbalanced backticks.
+
+- 96ca24f: Say which step failed when esbuild cannot bundle the interactive components (#371).
+
+  A build whose esbuild binary is missing or cannot start already exits non-zero
+  (JSDoc: 1, TypeDoc: its output-error code) and writes no site. The error now
+  names the island bundle step and suggests reinstalling dependencies, instead of
+  a bare `spawn UNKNOWN` or `The service was stopped`. Under JSDoc's `--debug` or
+  `--verbose` the underlying esbuild error is printed too. End-to-end tests now
+  cover this for both the JSDoc template and the TypeDoc plugin.
+
+- 0b7b229: Keep the unbalanced-backtick check fast on a long line with many stray backticks.
+
+  Each stray backtick's line was looked up by scanning from it to the end of its
+  line, so a line holding many of them was rescanned once per backtick: a 4 MB
+  paragraph with about 2,000 stray runs took about a second. Each line is now
+  read once (about 6 ms for the same page). The reported positions are unchanged.
+
+- Updated dependencies [03b5cdb]
+- Updated dependencies [2213491]
+- Updated dependencies [dd5f7b3]
+- Updated dependencies [091300f]
+  - @clean-jsdoc-theme/utils@5.5.0
+  - @clean-jsdoc-theme/rang@5.5.0
+
 ## 5.4.0
 
 ### Patch Changes

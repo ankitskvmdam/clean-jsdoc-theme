@@ -1,5 +1,32 @@
 # @clean-jsdoc-theme/typedoc
 
+## 5.5.0
+
+### Minor Changes
+
+- 03b5cdb: Add a `shiki` option for highlighting languages shiki doesn't bundle.
+
+  `shiki.langs` takes TextMate grammar files (`.tmLanguage.json`), and
+  `shiki.langAlias` maps extra fence names to a bundled or custom language. Fences
+  in those languages used to render as plain text.
+
+### Patch Changes
+
+- Updated dependencies [b370d95]
+- Updated dependencies [38ca2bd]
+- Updated dependencies [03b5cdb]
+- Updated dependencies [e839ae8]
+- Updated dependencies [68ef6ff]
+- Updated dependencies [2213491]
+- Updated dependencies [dd5f7b3]
+- Updated dependencies [091300f]
+- Updated dependencies [989b69e]
+- Updated dependencies [96ca24f]
+- Updated dependencies [0b7b229]
+  - @clean-jsdoc-theme/setu@5.5.0
+  - @clean-jsdoc-theme/dwar@5.5.0
+  - @clean-jsdoc-theme/utils@5.5.0
+
 ## 5.4.0
 
 ### Minor Changes
