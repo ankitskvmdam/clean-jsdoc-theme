@@ -374,12 +374,53 @@ const charRange = (from: number, to: number): string =>
 const PARK_BASE = 0xe000;
 const GUARD = String.fromCharCode(PARK_BASE + 0xff);
 const GENUINE = new RegExp(charRange(PARK_BASE, PARK_BASE + 0xff), 'g');
+/**
+ * A decoded `&#x2060;` is held here, outside the ASCII park, so the tag strip
+ * doesn't take it for setu's {@link JSX_PARAGRAPH_GUARD} and drop it (#408).
+ */
+const PARKED_JOINER = String.fromCharCode(PARK_BASE + 0x80);
 const PARKED = new RegExp(
-  `${GUARD}(${charRange(PARK_BASE + 0x100, PARK_BASE + 0x1ff)})|${charRange(PARK_BASE, PARK_BASE + 0x7f)}`,
+  `${GUARD}(${charRange(PARK_BASE + 0x100, PARK_BASE + 0x1ff)})|${charRange(PARK_BASE, PARK_BASE + 0x80)}`,
   'g'
 );
 const parkChar = (ch: string): string => String.fromCharCode(PARK_BASE + ch.charCodeAt(0));
 const PUNCTUATION = /[!-/:-@[-`{-~]/g;
+
+/**
+ * A code span the excerpt keeps (#408): a JSDoc namepath such as `Queue`,
+ * `Other#run` or `module:queue~Job.run()` — what an unresolved `{@link}` falls
+ * back to — rather than an expression or snippet, which is still dropped. Each
+ * segment starts with a letter, `_` or `$`; only a `module:`/`event:`/
+ * `external:` name may hold `/` or `-` (`module:a/b~C`), so a URL, a number, a
+ * file path, `kebab-case` or a literal (`true`, `null`) is not a namepath.
+ */
+const NAMEPATH =
+  /^(?!(?:true|false|null|undefined)$)(?:(?:module|event|external):[\p{L}_$][\p{L}\p{N}_$./-]*|[\p{L}_$][\p{L}\p{N}_$]*)(?:[.#~][\p{L}_$][\p{L}\p{N}_$]*)*(?:\(\))?$/u;
+
+/** A decimal or hex numeric character reference (`&#x20;`, `&#42;`). */
+const CHAR_REF = /&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));/g;
+
+/**
+ * Decode numeric character references in prose (#408): setu writes a trailing
+ * space inside bold as `&#x20;` (`**Extends:&#x20;**`), and the mark strip would
+ * otherwise eat its `#` and leave `& x20;`. A decoded ASCII punctuation mark is
+ * parked, so `&#x3C;` reads as a literal `<`, not a tag; a decoded character in
+ * the parking range is guarded like one already in the text, and a decoded
+ * U+2060 is parked so the tag strip keeps it; an invalid code point stays as
+ * written.
+ */
+function decodeCharRefs(text: string): string {
+  return text.replace(CHAR_REF, (ref, hex?: string, dec?: string) => {
+    const cp = hex !== undefined ? parseInt(hex, 16) : Number(dec);
+    if (cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return ref;
+    if (cp >= PARK_BASE && cp <= PARK_BASE + 0xff) {
+      return GUARD + String.fromCharCode(cp + 0x100);
+    }
+    const ch = String.fromCodePoint(cp);
+    if (ch === JSX_PARAGRAPH_GUARD) return PARKED_JOINER;
+    return ch.replace(PUNCTUATION, parkChar);
+  });
+}
 
 /**
  * Move escaped punctuation out of the way of the extractors' tag/mark stripping.
@@ -393,8 +434,9 @@ const PUNCTUATION = /[!-/:-@[-`{-~]/g;
  *
  * Inline code is decided here too, once, by `inlineCodeSpans` (CommonMark's
  * rules, any backtick count; an unmatched run or an escaped backtick stays
- * literal text). With `code: 'drop'` (the excerpt) each span becomes a space;
- * with `'keep'` (the search text) it is unwrapped: its delimiters go, and as a
+ * literal text). With `code: 'drop'` (the excerpt) each span becomes a space,
+ * except a link's whole label or a {@link NAMEPATH}, which is kept as with
+ * `'keep'` (#408); with `'keep'` (the search text) it is unwrapped: its delimiters go, and as a
  * code span renders verbatim, all of its punctuation is parked (backslashes,
  * `<T>`, `snake_case` survive the strip passes as typed). setu escapes only a literal
  * tag's `<`, so the `>` closing an escaped `<` on the same line is parked too,
@@ -451,7 +493,13 @@ function parkEscapes(text: string, code: 'drop' | 'keep'): string {
     prose(last, s.start);
     last = s.end;
     const content = guarded.slice(s.start + s.ticks, s.end - s.ticks);
-    out += code === 'drop' ? ' ' : content.replace(PUNCTUATION, parkChar);
+    // The excerpt keeps a span that is a link's whole label (`{@linkcode X}`
+    // renders ``[`X`](url)``) or a namepath (#408); other code is dropped.
+    const keep =
+      code === 'keep' ||
+      (guarded[s.start - 1] === '[' && guarded.startsWith('](', s.end)) ||
+      NAMEPATH.test(content.trim());
+    out += keep ? content.replace(PUNCTUATION, parkChar) : ' ';
     if (content.includes('\n')) open = 0;
   }
   prose(last, guarded.length);
@@ -461,9 +509,11 @@ function parkEscapes(text: string, code: 'drop' | 'keep'): string {
 /** Restore what {@link parkEscapes} parked, and any guarded private-use character. */
 function unparkAll(text: string): string {
   return text.replace(PARKED, (ch, guarded?: string) =>
-    String.fromCharCode(
-      guarded !== undefined ? guarded.charCodeAt(0) - 0x100 : ch.charCodeAt(0) - PARK_BASE
-    )
+    ch === PARKED_JOINER
+      ? JSX_PARAGRAPH_GUARD
+      : String.fromCharCode(
+          guarded !== undefined ? guarded.charCodeAt(0) - 0x100 : ch.charCodeAt(0) - PARK_BASE
+        )
   );
 }
 
@@ -513,7 +563,7 @@ export function extractExcerpt(
   const prose = visible
     .slice(frontmatterLength(visible)) // frontmatter
     .replace(/```[\s\S]*?```/g, ' '); // fenced code
-  const stripped = parkEscapes(prose, 'drop') // inline code → a space
+  const stripped = decodeCharRefs(parkEscapes(prose, 'drop')) // most inline code → a space
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ') // images
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links → label
     .replace(TAG, tagGap) // raw HTML / JSX
@@ -548,7 +598,7 @@ export function extractSearchText(
     .replace(/```[\s\S]*?```/g, ' '); // fenced code (noisy/large)
   // Inline code → keep the identifier; its punctuation is parked, so a
   // generic (`Array<Map<K, V>>`) is a type, not a tag, to the strip below.
-  const stripped = parkEscapes(prose, 'keep')
+  const stripped = decodeCharRefs(parkEscapes(prose, 'keep'))
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ') // images
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links → label
     .replace(TAG, tagGap) // raw HTML / JSX
