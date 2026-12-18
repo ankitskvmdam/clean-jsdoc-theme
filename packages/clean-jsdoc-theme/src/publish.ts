@@ -2195,6 +2195,23 @@ function loadJSDocLogger(): JSDocLogger {
 }
 
 /**
+ * Whether this is a JSDoc process, even when `jsdoc/util/logger` can't be
+ * resolved from the theme (e.g. the theme installed where JSDoc isn't one of
+ * its resolvable deps). JSDoc 4's `jsdoc.js` sets the `env` (with `conf`) and
+ * `app` globals before it loads a template.
+ */
+function isJSDocProcess(): boolean {
+  const g = globalThis as { env?: unknown; app?: unknown };
+  return (
+    typeof g.env === 'object' &&
+    g.env !== null &&
+    'conf' in g.env &&
+    typeof g.app === 'object' &&
+    g.app !== null
+  );
+}
+
+/**
  * Report a failed build once and make the process exit non-zero. Inside JSDoc,
  * log through JSDoc's own logger: `logger.error` prints the message once and,
  * through JSDoc's `logger:error` listener, marks the run as failed. Normally
@@ -2203,17 +2220,22 @@ function loadJSDocLogger(): JSDocLogger {
  * `exit` handler that exits with 1 — it doesn't stop the process on the spot,
  * so the remaining work still finishes. `process.exitCode` is set too, as a
  * backstop.
+ * Inside a JSDoc process whose logger can't be resolved (#418), print the
+ * error with `console.error` and set `process.exitCode = 1` instead of
+ * rethrowing: a rethrow would hit JSDoc's unhandled-rejection path, which
+ * prints it and still exits 0.
  * Outside a JSDoc process (`jsdoc/util/logger` isn't resolvable — a direct
  * programmatic call, unit tests) rethrow, so the caller still gets the
  * rejection, and leave `process.exitCode` alone: the caller decides whether
  * the failure fails its process. `withStack` (JSDoc's `--debug`/`--verbose`)
  * adds the stack trace, and the stack of the error's `cause` if any, for bug
- * reports. Exported for testing (`loadLogger` is injectable).
+ * reports. Exported for testing (`loadLogger` and `inJSDoc` are injectable).
  */
 export function reportBuildFailure(
   err: unknown,
   withStack: boolean,
-  loadLogger: () => JSDocLogger = loadJSDocLogger
+  loadLogger: () => JSDocLogger = loadJSDocLogger,
+  inJSDoc: () => boolean = isJSDocProcess
 ): void {
   let logger: JSDocLogger | undefined;
   try {
@@ -2221,7 +2243,10 @@ export function reportBuildFailure(
   } catch {
     logger = undefined;
   }
-  if (!logger || typeof logger.error !== 'function') throw err;
+  if (!logger || typeof logger.error !== 'function') {
+    if (!inJSDoc()) throw err;
+    logger = { error: (m) => console.error(`ERROR: ${m}`) };
+  }
   process.exitCode = 1;
   const message = err instanceof Error ? err.message : String(err);
   const stack = withStack && err instanceof Error && err.stack ? `\n${err.stack}` : '';

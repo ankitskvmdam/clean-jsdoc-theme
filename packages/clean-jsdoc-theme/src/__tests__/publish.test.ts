@@ -175,6 +175,38 @@ describe('publish failure handling', () => {
     }
   });
 
+  it('inside JSDoc without a resolvable logger, prints the error and sets exit code 1 (#418)', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const noLogger = () => {
+      throw new Error("Cannot find module 'jsdoc/util/logger'");
+    };
+    try {
+      expect(() =>
+        reportBuildFailure(new Error('boom'), false, noLogger, () => true)
+      ).not.toThrow();
+      expect(process.exitCode).toBe(1);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain('boom');
+    } finally {
+      error.mockRestore();
+      resetExitCode();
+    }
+  });
+
+  it('outside JSDoc without a resolvable logger, still rethrows (#418)', () => {
+    const noLogger = () => {
+      throw new Error("Cannot find module 'jsdoc/util/logger'");
+    };
+    try {
+      expect(() => reportBuildFailure(new Error('boom'), false, noLogger, () => false)).toThrow(
+        'boom'
+      );
+      expect(process.exitCode).toBeUndefined();
+    } finally {
+      resetExitCode();
+    }
+  });
+
   it('leaves the cause out without the stack trace (#371)', () => {
     const logged: string[] = [];
     try {
