@@ -175,16 +175,20 @@ describe('publish failure handling', () => {
     }
   });
 
-  it('inside JSDoc without a resolvable logger, prints the error and sets exit code 1 (#418)', () => {
+  it('inside JSDoc without a resolvable logger, prints the error and forces exit code 1 (#418)', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const noLogger = () => {
       throw new Error("Cannot find module 'jsdoc/util/logger'");
     };
+    // JSDoc exits through its own `exit` listener with its own code, which
+    // overrides `process.exitCode`: the fallback must force the code itself.
+    const forceExit = vi.fn();
     try {
       expect(() =>
-        reportBuildFailure(new Error('boom'), false, noLogger, () => true)
+        reportBuildFailure(new Error('boom'), false, noLogger, () => true, forceExit)
       ).not.toThrow();
       expect(process.exitCode).toBe(1);
+      expect(forceExit).toHaveBeenCalledTimes(1);
       expect(error).toHaveBeenCalledTimes(1);
       expect(String(error.mock.calls[0]?.[0])).toContain('boom');
     } finally {

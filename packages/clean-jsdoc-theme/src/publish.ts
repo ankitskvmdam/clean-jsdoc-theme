@@ -2214,6 +2214,18 @@ function loadJSDocLogger(): JSDocLogger {
 }
 
 /**
+ * Make the process exit with 1. JSDoc ends with its own `exit` listener that
+ * calls `process.exit(<its code>)`, which overrides `process.exitCode`. This
+ * listener is added during `publish`, before JSDoc adds its own, so it runs
+ * first and exits with 1.
+ */
+function forceFailedExit(): void {
+  process.once('exit', () => {
+    process.exit(1);
+  });
+}
+
+/**
  * Whether this is a JSDoc process, even when `jsdoc/util/logger` can't be
  * resolved from the theme (e.g. the theme installed where JSDoc isn't one of
  * its resolvable deps). JSDoc 4's `jsdoc.js` sets the `env` (with `conf`) and
@@ -2240,21 +2252,24 @@ function isJSDocProcess(): boolean {
  * so the remaining work still finishes. `process.exitCode` is set too, as a
  * backstop.
  * Inside a JSDoc process whose logger can't be resolved (#418), print the
- * error with `console.error` and set `process.exitCode = 1` instead of
+ * error with `console.error` and force exit code 1 (`forceExit`) instead of
  * rethrowing: a rethrow would hit JSDoc's unhandled-rejection path, which
- * prints it and still exits 0.
+ * prints it and still exits 0, and `process.exitCode` alone is overridden by
+ * JSDoc's own exit.
  * Outside a JSDoc process (`jsdoc/util/logger` isn't resolvable — a direct
  * programmatic call, unit tests) rethrow, so the caller still gets the
  * rejection, and leave `process.exitCode` alone: the caller decides whether
  * the failure fails its process. `withStack` (JSDoc's `--debug`/`--verbose`)
  * adds the stack trace, and the stack of the error's `cause` if any, for bug
- * reports. Exported for testing (`loadLogger` and `inJSDoc` are injectable).
+ * reports. Exported for testing (`loadLogger`, `inJSDoc` and `forceExit` are
+ * injectable).
  */
 export function reportBuildFailure(
   err: unknown,
   withStack: boolean,
   loadLogger: () => JSDocLogger = loadJSDocLogger,
-  inJSDoc: () => boolean = isJSDocProcess
+  inJSDoc: () => boolean = isJSDocProcess,
+  forceExit: () => void = forceFailedExit
 ): void {
   let logger: JSDocLogger | undefined;
   try {
@@ -2264,6 +2279,7 @@ export function reportBuildFailure(
   }
   if (!logger || typeof logger.error !== 'function') {
     if (!inJSDoc()) throw err;
+    forceExit();
     logger = { error: (m) => console.error(`ERROR: ${m}`) };
   }
   process.exitCode = 1;
