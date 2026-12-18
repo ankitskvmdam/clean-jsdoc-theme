@@ -133,6 +133,13 @@ export function toMdx(tree: Root, options: ToMdxOptions = {}): string {
     // converted to mdast — back into the `| … |` Markdown that dwar's remark-gfm
     // re-parses and rang renders.
     extensions: [mdxJsx, gfmToMarkdown()],
+    // Escape `{`/`}` in link and image labels, so a label built from data (a
+    // tutorial title, a `{@link x|label}` label) reaches MDX as text, never as
+    // an expression, without relying on dwar's later brace escaping alone.
+    unsafe: [
+      { character: '{', inConstruct: 'label' },
+      { character: '}', inConstruct: 'label' },
+    ],
     // Force resource-form links so no `<url>` autolink reaches dwar's MDX compile,
     // keep JSX-only paragraphs paragraphs, and escape JSX text content anywhere.
     handlers: {

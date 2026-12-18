@@ -3,6 +3,7 @@ import type { InlineCode, Link, Paragraph, Root, Text } from 'mdast';
 import { hasLinkTag, linkTagsToPhrasing, resolveLinkTags } from '../mdast/link-tags';
 import { inlineCode, p, root, text } from '../mdast/builders';
 import type { ResolvedLink } from '../link-registry';
+import { toMdx } from '../mdx';
 
 /** Stub resolver: a couple of known targets, everything else unresolved. */
 const resolve = (target: string): ResolvedLink | null => {
@@ -189,5 +190,82 @@ describe('linkTagsToPhrasing', () => {
       { type: 'inlineCode', value: 'Nope' },
     ]);
     expect(linkTagsToPhrasing('plain', resolve)).toEqual([{ type: 'text', value: 'plain' }]);
+  });
+});
+
+describe('resolveLinkTags — inline {@tutorial} (#407)', () => {
+  /** Stub tutorial resolver: one known tutorial, everything else unknown. */
+  const resolveTutorial = (name: string) =>
+    name === 'getting-started'
+      ? { href: '/tutorial-getting-started', title: 'Getting Started' }
+      : null;
+
+  it('links {@tutorial name} to the tutorial page, labelled with its title', () => {
+    const tree = para('Start with the {@tutorial getting-started} guide.');
+    resolveLinkTags(tree, resolve, resolveTutorial);
+    expect(children(tree)).toEqual([
+      { type: 'text', value: 'Start with the ' },
+      {
+        type: 'link',
+        url: '/tutorial-getting-started',
+        children: [{ type: 'text', value: 'Getting Started' }],
+      },
+      { type: 'text', value: ' guide.' },
+    ]);
+  });
+
+  it('uses a pipe label and a leading [label] over the title', () => {
+    const piped = para('{@tutorial getting-started|the intro}');
+    resolveLinkTags(piped, resolve, resolveTutorial);
+    expect(children(piped)).toEqual([
+      {
+        type: 'link',
+        url: '/tutorial-getting-started',
+        children: [{ type: 'text', value: 'the intro' }],
+      },
+    ]);
+    const leading = para('[first steps]{@tutorial getting-started}');
+    resolveLinkTags(leading, resolve, resolveTutorial);
+    expect(children(leading)).toEqual([
+      {
+        type: 'link',
+        url: '/tutorial-getting-started',
+        children: [{ type: 'text', value: 'first steps' }],
+      },
+    ]);
+  });
+
+  it('falls back to an inert code span of the name for an unknown tutorial', () => {
+    const tree = para('{@tutorial nope}');
+    resolveLinkTags(tree, resolve, resolveTutorial);
+    expect(children(tree)).toEqual([{ type: 'inlineCode', value: 'nope' }]);
+  });
+
+  it('keeps tag-like markup in a title/label as text (never raw HTML)', () => {
+    const evil = (name: string) =>
+      name === 'x' ? { href: '/x', title: '<img src=x onerror=alert(1)>' } : null;
+    const tree = para('{@tutorial x}');
+    resolveLinkTags(tree, resolve, evil);
+    const node = children(tree)[0] as Link;
+    expect(node.children).toEqual([{ type: 'text', value: '<img src=x onerror=alert(1)>' }]);
+  });
+
+  it('does not resolve {@tutorial} against the {@link} registry', () => {
+    const tree = para('{@tutorial BaseEntity}');
+    resolveLinkTags(tree, resolve, resolveTutorial);
+    expect(children(tree)).toEqual([{ type: 'inlineCode', value: 'BaseEntity' }]);
+  });
+});
+
+describe('toMdx — braces in link labels (defence in depth)', () => {
+  it('escapes { and } in a tutorial title and a label so MDX reads them as text', () => {
+    const tree = para('{@tutorial x} and {@tutorial x|lab {2+2}}');
+    resolveLinkTags(tree, resolve, (name) =>
+      name === 'x' ? { href: '/x', title: 'Use {globalThis.y = 1} {1+1}' } : null
+    );
+    const out = toMdx(tree);
+    expect(out).toContain('[Use \\{globalThis.y = 1\\} \\{1+1\\}](/x)');
+    // The label is `lab {2+2`; the `}` after the link is prose, which dwar escapes.
+    expect(out).toContain('[lab \\{2+2](/x)');
   });
 });

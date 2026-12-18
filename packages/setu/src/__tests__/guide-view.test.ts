@@ -605,3 +605,28 @@ describe('buildDocPages — description (#370)', () => {
     expect(hi.frontmatter.description).toBe('पहला अनुच्छेद।');
   });
 });
+
+describe('inline {@tutorial} without a {@link} resolver', () => {
+  it('resolves in tutorial, doc and README bodies when only the tutorial resolver is given', () => {
+    const tutorials: TutorialInput[] = [
+      { name: 'intro', title: 'Intro', type: 'markdown', content: 'See {@tutorial intro}.' },
+    ];
+    const resolveTutorial = makeTutorialResolver(tutorials);
+    const tut = buildTutorialPages(tutorials, undefined, resolveTutorial).pages[0]!;
+    expect(tut.body).toContain('[Intro](/tutorials/intro)');
+    const doc = buildDocPages(
+      [{ path: 'notes', content: 'Read {@tutorial intro}.', type: 'markdown' }],
+      {},
+      undefined,
+      resolveTutorial
+    ).pages[0]!;
+    expect(doc.body).toContain('[Intro](/tutorials/intro)');
+    const readme = buildReadmePage(
+      '<p>Go {@tutorial intro}.</p>',
+      undefined,
+      undefined,
+      resolveTutorial
+    )!;
+    expect(readme.body).toContain('[Intro](/tutorials/intro)');
+  });
+});

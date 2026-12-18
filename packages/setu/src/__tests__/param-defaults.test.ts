@@ -354,3 +354,65 @@ describe('defaults that carry a {@link} tag (examples/basic Queue#enqueue / JobD
     expect(toMdx(root(list!))).toContain('- `p` (optional, default: `{@link Priority.NORMAL}`)');
   });
 });
+
+describe('a default that is a {@tutorial} tag', () => {
+  const items = [
+    {
+      kind: 'function',
+      name: 'run',
+      longname: 'run',
+      scope: 'global',
+      params: [
+        {
+          name: 'guide',
+          type: { names: ['string'] },
+          optional: true,
+          defaultvalue: '{@tutorial intro}',
+        },
+        {
+          name: 'nope',
+          type: { names: ['string'] },
+          optional: true,
+          defaultvalue: '{@tutorial nope}',
+        },
+      ],
+    },
+  ];
+  it('links a constructor param default too', () => {
+    const manifest = generateSite(
+      makeCollection([
+        {
+          kind: 'class',
+          name: 'Box',
+          longname: 'Box',
+          scope: 'global',
+          classdesc: '<p>B.</p>',
+          params: [
+            {
+              name: 'guide',
+              type: { names: ['string'] },
+              optional: true,
+              defaultvalue: '{@tutorial intro}',
+            },
+          ],
+        },
+      ]),
+      {
+        tutorials: [{ name: 'intro', title: 'Tutorial Intro', type: 'markdown', content: '# I' }],
+      }
+    );
+    const body = manifest.pages.find((p) => p.slug === 'box')!.body;
+    expect(body).toContain('default: [Tutorial Intro](/tutorials/intro))');
+  });
+
+  it('links to the tutorial when tutorials are configured; an unknown one is code', () => {
+    const manifest = generateSite(makeCollection(items), {
+      tutorials: [{ name: 'intro', title: 'Tutorial Intro', type: 'markdown', content: '# Intro' }],
+    });
+    const body = manifest.pages.map((p) => p.body).join('\n');
+    expect(body).toContain(
+      '- `guide` (string, optional, default: [Tutorial Intro](/tutorials/intro))\n'
+    );
+    expect(body).toContain('- `nope` (string, optional, default: `nope`)\n');
+  });
+});

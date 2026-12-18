@@ -1,6 +1,11 @@
 import type { List, ListItem, Paragraph, PhrasingContent, RootContent } from 'mdast';
 import type { MdxJsxFlowElement } from 'mdast-util-mdx-jsx';
-import { TDoclet, TDocletParam, TDocletTypeParam, TDocletTypeProperty } from '@clean-jsdoc-theme/utils';
+import {
+  TDoclet,
+  TDocletParam,
+  TDocletTypeParam,
+  TDocletTypeProperty,
+} from '@clean-jsdoc-theme/utils';
 import type { ResolvedLink } from '../link-registry';
 import { parseEmbedConfig } from '../embed';
 import {
@@ -21,7 +26,7 @@ import {
 import type { PlaygroundOpts } from '../playground';
 import { htmlToMdastBlocks, htmlToMdastInline, markdownToMdastInline } from './from-html';
 import { resolveSlotText, type SlotResolver } from '../slots';
-import { hasLinkTag, linkTagsToPhrasing } from './link-tags';
+import { hasLinkTag, linkTagsToPhrasing, type TutorialResolver } from './link-tags';
 
 // ── Small extractors ────────────────────────────────────────────────────────
 
@@ -415,6 +420,8 @@ export interface ParamSlotCtx {
    * inert code/text, byte-identical to before.
    */
   resolveLink?: LinkResolver;
+  /** Resolves a `{@tutorial}` in a default value to its tutorial page. */
+  resolveTutorial?: TutorialResolver;
 }
 
 /**
@@ -593,16 +600,20 @@ export function formatDefaultValue(value: unknown): string | null {
  * (code-styled for `@linkcode`), an unresolved one the inert code span, text
  * around a tag plain text. The page-level `resolveLinkTags` pass never looks
  * inside a code span, so a `[priority={@link Priority.NORMAL}]` default would
- * otherwise print the raw tag. Without a resolver the tag stays verbatim in
+ * otherwise print the raw tag. A `{@tutorial}` links the same way when a
+ * tutorial resolver is at hand. Without a resolver the tag stays verbatim in
  * code. `null` when there is nothing to show.
  */
 function defaultValuePhrasing(
   value: unknown,
-  resolveLink: LinkResolver | undefined
+  resolveLink: LinkResolver | undefined,
+  resolveTutorial?: TutorialResolver
 ): PhrasingContent[] | null {
   const label = formatDefaultValue(value);
   if (label === null) return null;
-  if (resolveLink && hasLinkTag(label)) return linkTagsToPhrasing(label, resolveLink);
+  if ((resolveLink || resolveTutorial) && hasLinkTag(label, resolveTutorial !== undefined)) {
+    return linkTagsToPhrasing(label, resolveLink ?? (() => null), resolveTutorial);
+  }
   return [inlineCode(label)];
 }
 
@@ -622,7 +633,7 @@ function paramListItem(
   const typeNodes = typeExpressionPhrasing(param.type, ctx?.resolveLink, 'text');
   const flags: PhrasingContent[][] = [];
   if (param.optional) flags.push([text('optional')]);
-  const dv = defaultValuePhrasing(param.defaultvalue, ctx?.resolveLink);
+  const dv = defaultValuePhrasing(param.defaultvalue, ctx?.resolveLink, ctx?.resolveTutorial);
   if (dv) flags.push([text('default: '), ...dv]);
   if (typeNodes || flags.length > 0) {
     if (line.length > 0) line.push(text(' '));
@@ -889,7 +900,8 @@ function typeParamsList(typeParams: readonly TDocletTypeParam[]): List {
     typeParams.map((tp) => {
       const line: PhrasingContent[] = [inlineCode(tp.name)];
       if (tp.constraint) line.push(text(' extends '), inlineCode(tp.constraint));
-      if (tp.default !== undefined && tp.default !== '') line.push(text(' = '), inlineCode(tp.default));
+      if (tp.default !== undefined && tp.default !== '')
+        line.push(text(' = '), inlineCode(tp.default));
       const desc = tp.description ? htmlToMdastInline(tp.description) : [];
       if (desc.length > 0) {
         line.push(text(' — '));
@@ -967,6 +979,7 @@ export function docletBlocks(
     slots: options.slots,
     longname: doclet.longname,
     resolveLink: options.resolveLink,
+    resolveTutorial: options.resolveTutorial,
   };
 
   if (!skip.has('params')) {
@@ -1006,7 +1019,7 @@ export function docletBlocks(
   const defaultProse = skip.has('default') ? [] : htmlToMdastInline(doclet.defaultvaluehtml);
   const defaultValue = skip.has('default')
     ? null
-    : defaultValuePhrasing(doclet.defaultvalue, options.resolveLink);
+    : defaultValuePhrasing(doclet.defaultvalue, options.resolveLink, options.resolveTutorial);
   if (defaultProse.length > 0) {
     blocks.push(p(strong(text('Default:')), text(' '), ...defaultProse));
   } else if (defaultValue) {

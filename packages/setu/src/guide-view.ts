@@ -292,11 +292,14 @@ function asBoolean(value: unknown): boolean | undefined {
 export function buildReadmePage(
   readmeHtml: string,
   pkg?: { name?: string },
-  resolveLink?: (target: string) => ResolvedLink | null
+  resolveLink?: (target: string) => ResolvedLink | null,
+  resolveTutorial?: CrossRefResolver
 ): Page | null {
   const tree: Root = { type: 'root', children: htmlToMdastBlocks(readmeHtml) };
   if (tree.children.length === 0) return null;
-  if (resolveLink) resolveLinkTags(tree, resolveLink);
+  if (resolveLink || resolveTutorial) {
+    resolveLinkTags(tree, resolveLink ?? (() => null), resolveTutorial);
+  }
   // Prose `iframe` fences → <Embed/> (after normalization, before toMdx).
   resolveEmbedFences(tree);
 
@@ -451,7 +454,8 @@ export interface BuiltDocPages {
 export function buildDocPages(
   docs: readonly DocInput[],
   opts: BuildDocPagesOptions = {},
-  resolveLink?: (target: string) => ResolvedLink | null
+  resolveLink?: (target: string) => ResolvedLink | null,
+  resolveTutorial?: CrossRefResolver
 ): BuiltDocPages {
   const { defaultDocGroup, parseFrontmatter: doParse = true } = opts;
   const pages: Page[] = [];
@@ -470,7 +474,9 @@ export function buildDocPages(
 
     const tree = contentToMdast(body, input.type);
     if (tree.children.length === 0) continue;
-    if (resolveLink) resolveLinkTags(tree, resolveLink);
+    if (resolveLink || resolveTutorial) {
+      resolveLinkTags(tree, resolveLink ?? (() => null), resolveTutorial);
+    }
     // Prose `iframe` fences → <Embed/> (after normalization, before toMdx).
     resolveEmbedFences(tree);
 
@@ -639,7 +645,13 @@ export function tutorialsToDocInputs(tutorials: readonly TutorialInput[]): DocIn
  */
 export function buildTutorialPages(
   tutorials: readonly TutorialInput[],
-  resolveLink?: (target: string) => ResolvedLink | null
+  resolveLink?: (target: string) => ResolvedLink | null,
+  resolveTutorial?: CrossRefResolver
 ): BuiltDocPages {
-  return buildDocPages(tutorialsToDocInputs(tutorials), { parseFrontmatter: false }, resolveLink);
+  return buildDocPages(
+    tutorialsToDocInputs(tutorials),
+    { parseFrontmatter: false },
+    resolveLink,
+    resolveTutorial
+  );
 }

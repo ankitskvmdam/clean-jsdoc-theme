@@ -420,7 +420,12 @@ export function generateSite(rawCollection: unknown, opts?: GenerateSiteOptions)
   const docPages: Page[] = [];
   let docNav: NavNode[] = [];
   if (opts?.docs && opts.docs.length > 0) {
-    const built = buildDocPages(opts.docs, { defaultDocGroup: opts.defaultDocGroup }, resolveLink);
+    const built = buildDocPages(
+      opts.docs,
+      { defaultDocGroup: opts.defaultDocGroup },
+      resolveLink,
+      resolveTutorial
+    );
     // Nav nodes of the pages skipped below, removed by identity: a skipped page
     // shares its slug with the page that beat it to it, so filtering by slug
     // would also take the kept page's sidebar entry away.
@@ -459,7 +464,9 @@ export function generateSite(rawCollection: unknown, opts?: GenerateSiteOptions)
   // README → home page (slug ''), the always-first ungrouped "Home" link. A root
   // `index.md` (docHome) takes precedence over the README home when present.
   // Rendered with the same resolver so prose cross-references resolve too.
-  const readmeHome = opts?.readme ? buildReadmePage(opts.readme, opts.pkg, resolveLink) : null;
+  const readmeHome = opts?.readme
+    ? buildReadmePage(opts.readme, opts.pkg, resolveLink, resolveTutorial)
+    : null;
   const home = docHome ?? readmeHome;
   let homeNav: NavNode | undefined;
   if (home) {
@@ -473,7 +480,7 @@ export function generateSite(rawCollection: unknown, opts?: GenerateSiteOptions)
   // Tutorials → guide pages under "Tutorials". Same resolver for cross-refs.
   let tutorialNav: NavNode[] = [];
   if (opts?.tutorials && opts.tutorials.length > 0) {
-    const built = buildTutorialPages(opts.tutorials, resolveLink);
+    const built = buildTutorialPages(opts.tutorials, resolveLink, resolveTutorial);
     // Tutorials slug under `tutorials/<name>`. One can collide with an API/doc
     // page claimed above, or with an earlier tutorial whose name slugifies alike
     // (`foo-bar` and `foo_bar`): skip it and warn, as a doc page is. Its nav node
