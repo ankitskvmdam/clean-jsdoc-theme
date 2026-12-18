@@ -883,7 +883,11 @@ cleanJsdocTheme: { customCssFile: "./extra.css", customJsFile: "./extra.js" }
 ### `hashCustomAssets`
 
 क्या custom-asset filenames content-hashed हों (cache-busting के लिए)। स्थिर,
-बिना-hash वाले नाम रखने के लिए `false` सेट करें।
+बिना-hash वाले नाम रखने के लिए `false` सेट करें। Hash के बिना, अलग content वाली
+files जिनके नाम मेल खाते हैं (case को छोड़कर), जैसे `css/extra.css` और
+`other/extra.css`, सभी रखी जाती हैं: option के क्रम में, हर बाद वाली file को अगला
+खाली numbered नाम (`extra-1.css`, `extra-2.css`, …) मिलता है, और build एक
+warning देता है। दो बार दी गई file, या उसकी हूबहू copy, एक ही बार लिखी जाती है।
 
 **अपेक्षित:** एक boolean। Default `true`।
 

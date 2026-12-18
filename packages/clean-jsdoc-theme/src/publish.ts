@@ -28,7 +28,7 @@ import type {
   ThemeColors,
   ThemeConfig,
 } from '@clean-jsdoc-theme/dwar';
-import type { ShikiLangOptions } from '@clean-jsdoc-theme/dwar';
+import type { ClaimedAssets, ShikiLangOptions } from '@clean-jsdoc-theme/dwar';
 import type {
   DocInput,
   MenuItem,
@@ -37,6 +37,12 @@ import type {
   TutorialInput,
 } from '@clean-jsdoc-theme/setu';
 import type { PlaygroundProvider } from '@clean-jsdoc-theme/utils';
+
+/** dwar's asset-name helpers, loaded at runtime with the other ESM deps. */
+type AssetNames = Pick<
+  typeof import('@clean-jsdoc-theme/dwar'),
+  'claimAssetPath' | 'assetCollisionMessage'
+>;
 import { writeOutputFiles } from './write-output-files';
 import { httpsFetch } from './https-fetch';
 
@@ -140,7 +146,7 @@ async function loadDep<T>(name: string, requiredExports: readonly string[]): Pro
 const loadSetu = (): Promise<typeof import('@clean-jsdoc-theme/setu')> =>
   loadDep('@clean-jsdoc-theme/setu', ['generateSite', 'stampSite']);
 const loadDwar = (): Promise<typeof import('@clean-jsdoc-theme/dwar')> =>
-  loadDep('@clean-jsdoc-theme/dwar', ['render']);
+  loadDep('@clean-jsdoc-theme/dwar', ['render', 'claimAssetPath', 'assetCollisionMessage']);
 const loadUtils = (): Promise<typeof import('@clean-jsdoc-theme/utils')> =>
   loadDep('@clean-jsdoc-theme/utils', [
     'validateThemeOpts',
@@ -595,8 +601,11 @@ function contentHash(bytes: Uint8Array): string {
  * own bytes — never concatenated). The asset name is `<base>.<hash>.<ext>` when
  * `hash` is on (the hash is content-derived → stable URL for unchanged files),
  * else the bare `<base><ext>`. A file that can't be read is skipped with a
- * warning (resilient, like `prepareSiteName`); an identical served name is
- * emitted once.
+ * warning (resilient, like `prepareSiteName`). Bytes already written under the
+ * same name (the same file twice, or a copy) are emitted once, as hashed names
+ * are; a different file that would get a taken served name (same-named files
+ * with `hashCustomAssets: false`, compared case-insensitively) is renamed
+ * `<base>-<n><ext>` via dwar's `claimAssetPath` and warned about (#418).
  *
  * Only local file paths are copied. An entry that isn't a string (v4's
  * `add_style_path`/`add_script_path` took `{ href, integrity, crossorigin }`
@@ -610,6 +619,7 @@ async function copyCustomFiles(
   label: string,
   remoteAlternative: string,
   hrefForServed: (servedPath: string) => string,
+  assetNames: AssetNames,
   warn: WarnSink = consoleWarn
 ): Promise<{ links: string[]; files: OutputFile[] }> {
   const entries = raw === undefined || raw === null ? [] : Array.isArray(raw) ? raw : [raw];
@@ -635,7 +645,7 @@ async function copyCustomFiles(
   }
   const links: string[] = [];
   const files: OutputFile[] = [];
-  const seen = new Set<string>();
+  const claimed: ClaimedAssets = new Map();
   for (const trimmed of paths) {
     let bytes: Buffer;
     try {
@@ -646,9 +656,14 @@ async function copyCustomFiles(
     }
     const base = basename(trimmed, extname(trimmed)) || 'custom';
     const name = hash ? `${base}.${contentHash(bytes)}${ext}` : `${base}${ext}`;
-    const servedPath = `_assets/${name}`;
-    if (seen.has(servedPath)) continue;
-    seen.add(servedPath);
+    const claim = assetNames.claimAssetPath(`_assets/${name}`, bytes, trimmed, claimed);
+    if (claim.duplicate) continue;
+    const servedPath = claim.path;
+    if (claim.collision) {
+      warn(
+        `clean-jsdoc-theme: ${assetNames.assetCollisionMessage(label, trimmed, `_assets/${name}`, claim)}`
+      );
+    }
     files.push({ path: servedPath, contents: bytes });
     // The OutputFile `path` stays relative (no leading slash); only the served
     // href gets the base-path prefix (`/` when unset → unchanged).
@@ -679,6 +694,8 @@ export async function resolveCustomAssets(
   files: OutputFile[];
 }> {
   const hash = opts.hashCustomAssets !== false; // content-hashed by default
+  const { claimAssetPath, assetCollisionMessage } = await loadDwar();
+  const assetNames: AssetNames = { claimAssetPath, assetCollisionMessage };
   const [cssAssets, jsAssets] = await Promise.all([
     copyCustomFiles(
       opts.customCssFile,
@@ -687,6 +704,7 @@ export async function resolveCustomAssets(
       'customCssFile',
       '`@import url(…)` it from `customCss`',
       hrefForServed,
+      assetNames,
       warn
     ),
     copyCustomFiles(
@@ -696,6 +714,7 @@ export async function resolveCustomAssets(
       'customJsFile',
       'load it from `customJs` (e.g. append a `<script src>`)',
       hrefForServed,
+      assetNames,
       warn
     ),
   ]);
@@ -2195,6 +2214,35 @@ function loadJSDocLogger(): JSDocLogger {
 }
 
 /**
+ * Make the process exit with 1. JSDoc ends with its own `exit` listener that
+ * calls `process.exit(<its code>)`, which overrides `process.exitCode`. This
+ * listener is added during `publish`, before JSDoc adds its own, so it runs
+ * first and exits with 1.
+ */
+function forceFailedExit(): void {
+  process.once('exit', () => {
+    process.exit(1);
+  });
+}
+
+/**
+ * Whether this is a JSDoc process, even when `jsdoc/util/logger` can't be
+ * resolved from the theme (e.g. the theme installed where JSDoc isn't one of
+ * its resolvable deps). JSDoc 4's `jsdoc.js` sets the `env` (with `conf`) and
+ * `app` globals before it loads a template.
+ */
+function isJSDocProcess(): boolean {
+  const g = globalThis as { env?: unknown; app?: unknown };
+  return (
+    typeof g.env === 'object' &&
+    g.env !== null &&
+    'conf' in g.env &&
+    typeof g.app === 'object' &&
+    g.app !== null
+  );
+}
+
+/**
  * Report a failed build once and make the process exit non-zero. Inside JSDoc,
  * log through JSDoc's own logger: `logger.error` prints the message once and,
  * through JSDoc's `logger:error` listener, marks the run as failed. Normally
@@ -2203,17 +2251,25 @@ function loadJSDocLogger(): JSDocLogger {
  * `exit` handler that exits with 1 — it doesn't stop the process on the spot,
  * so the remaining work still finishes. `process.exitCode` is set too, as a
  * backstop.
+ * Inside a JSDoc process whose logger can't be resolved (#418), print the
+ * error with `console.error` and force exit code 1 (`forceExit`) instead of
+ * rethrowing: a rethrow would hit JSDoc's unhandled-rejection path, which
+ * prints it and still exits 0, and `process.exitCode` alone is overridden by
+ * JSDoc's own exit.
  * Outside a JSDoc process (`jsdoc/util/logger` isn't resolvable — a direct
  * programmatic call, unit tests) rethrow, so the caller still gets the
  * rejection, and leave `process.exitCode` alone: the caller decides whether
  * the failure fails its process. `withStack` (JSDoc's `--debug`/`--verbose`)
  * adds the stack trace, and the stack of the error's `cause` if any, for bug
- * reports. Exported for testing (`loadLogger` is injectable).
+ * reports. Exported for testing (`loadLogger`, `inJSDoc` and `forceExit` are
+ * injectable).
  */
 export function reportBuildFailure(
   err: unknown,
   withStack: boolean,
-  loadLogger: () => JSDocLogger = loadJSDocLogger
+  loadLogger: () => JSDocLogger = loadJSDocLogger,
+  inJSDoc: () => boolean = isJSDocProcess,
+  forceExit: () => void = forceFailedExit
 ): void {
   let logger: JSDocLogger | undefined;
   try {
@@ -2221,7 +2277,11 @@ export function reportBuildFailure(
   } catch {
     logger = undefined;
   }
-  if (!logger || typeof logger.error !== 'function') throw err;
+  if (!logger || typeof logger.error !== 'function') {
+    if (!inJSDoc()) throw err;
+    forceExit();
+    logger = { error: (m) => console.error(`ERROR: ${m}`) };
+  }
   process.exitCode = 1;
   const message = err instanceof Error ? err.message : String(err);
   const stack = withStack && err instanceof Error && err.stack ? `\n${err.stack}` : '';

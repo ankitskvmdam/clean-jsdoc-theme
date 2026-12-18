@@ -853,7 +853,10 @@ cleanJsdocTheme: { customCssFile: "./extra.css", customJsFile: "./extra.js" }
 ### `hashCustomAssets`
 
 自定义资源的文件名是否进行内容哈希（用于缓存失效）。设为
-`false` 可保留稳定、未哈希的名称。
+`false` 可保留稳定、未哈希的名称。不使用哈希时，内容不同但名称相同（不区分大小写）
+的文件，例如 `css/extra.css` 和 `other/extra.css`，都会保留：按选项顺序，后面的
+每个文件使用下一个可用的编号名称（`extra-1.css`、`extra-2.css`……），并且构建会发出
+警告。重复列出的文件或内容完全相同的副本只写入一次。
 
 **预期值：** 一个布尔值。默认值为 `true`。
 

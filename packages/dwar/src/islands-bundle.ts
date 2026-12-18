@@ -21,6 +21,14 @@
  * files it was built from are unchanged and its package imports still resolve
  * to the same directories — see `islands-cache.ts`.
  *
+ * esbuild runs one long-lived service process per Node process. If that
+ * process has died (killed, crashed), every later build in the same Node
+ * process fails with "The service is no longer running" — which broke every
+ * rebuild under `typedoc --watch` until a restart (#418). So on a dead-service
+ * error, esbuild is stopped (which clears its handle, so the next call spawns
+ * a fresh service) and the build is retried once. Concurrent builds share one
+ * restart (see `restartEsbuild`).
+ *
  * If esbuild fails — it can't start (its platform binary is missing or
  * blocked) or the build itself errors — the returned promise rejects with an
  * error that names this step and keeps esbuild's error as its `cause` (#371).
@@ -30,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, basename, join, resolve } from 'node:path';
 import {
   build,
+  stop as stopEsbuild,
   version as esbuildVersion,
   type BuildOptions,
   type BuildResult,
@@ -182,9 +191,8 @@ export async function bundleIslands(opts: BundleIslandsOptions = {}): Promise<Bu
     },
   };
 
-  let buildResult: BuildResult<{ write: false; metafile: true }>;
-  try {
-    buildResult = await build({
+  const runBuild = (): Promise<BuildResult<{ write: false; metafile: true }>> =>
+    build({
       // Object entry points let us pin each output's `[name]` to the bare island
       // name (`sidebar`), instead of esbuild deriving it from the virtual
       // `island:sidebar` specifier (which would yield `island_sidebar`).
@@ -197,6 +205,19 @@ export async function bundleIslands(opts: BundleIslandsOptions = {}): Promise<Bu
       metafile: true,
       plugins: [plugin],
     });
+
+  let buildResult: BuildResult<{ write: false; metafile: true }>;
+  try {
+    const generation = esbuildGeneration;
+    try {
+      buildResult = await runBuild();
+    } catch (err) {
+      if (!isDeadServiceError(err)) throw err;
+      // esbuild's service process died earlier in this Node process (#418):
+      // drop its handle so the retry spawns a fresh one.
+      await restartEsbuild(generation);
+      buildResult = await runBuild();
+    }
   } catch (err) {
     throw islandBundleError(err);
   }
@@ -236,6 +257,36 @@ export async function bundleIslands(opts: BundleIslandsOptions = {}): Promise<Bu
   }
 
   return result;
+}
+
+/**
+ * esbuild's service is process-global, and `stop()` also kills builds in
+ * flight on it. Every restart bumps this counter; a build records it when it
+ * starts. A build that then fails on a dead service stops esbuild only if no
+ * restart happened since it started (the dead service is still the current
+ * one). Otherwise it waits for that restart and retries, so concurrent
+ * builds that hit the same dead service stop it once, and a fresh service
+ * with builds in flight is never stopped by a late failure.
+ */
+let esbuildGeneration = 0;
+let esbuildRestart: Promise<void> = Promise.resolve();
+
+function restartEsbuild(startedAt: number): Promise<void> {
+  if (startedAt === esbuildGeneration) {
+    esbuildGeneration++;
+    esbuildRestart = stopEsbuild();
+  }
+  return esbuildRestart;
+}
+
+/**
+ * Whether esbuild failed because its service process is gone: "The service is
+ * no longer running" (a call after the process died) or "The service was
+ * stopped" (the process died during the call). Only these are retried.
+ */
+function isDeadServiceError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /The service (is no longer running|was stopped)/.test(message);
 }
 
 /**

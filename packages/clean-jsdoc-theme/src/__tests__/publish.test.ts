@@ -175,6 +175,42 @@ describe('publish failure handling', () => {
     }
   });
 
+  it('inside JSDoc without a resolvable logger, prints the error and forces exit code 1 (#418)', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const noLogger = () => {
+      throw new Error("Cannot find module 'jsdoc/util/logger'");
+    };
+    // JSDoc exits through its own `exit` listener with its own code, which
+    // overrides `process.exitCode`: the fallback must force the code itself.
+    const forceExit = vi.fn();
+    try {
+      expect(() =>
+        reportBuildFailure(new Error('boom'), false, noLogger, () => true, forceExit)
+      ).not.toThrow();
+      expect(process.exitCode).toBe(1);
+      expect(forceExit).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain('boom');
+    } finally {
+      error.mockRestore();
+      resetExitCode();
+    }
+  });
+
+  it('outside JSDoc without a resolvable logger, still rethrows (#418)', () => {
+    const noLogger = () => {
+      throw new Error("Cannot find module 'jsdoc/util/logger'");
+    };
+    try {
+      expect(() => reportBuildFailure(new Error('boom'), false, noLogger, () => false)).toThrow(
+        'boom'
+      );
+      expect(process.exitCode).toBeUndefined();
+    } finally {
+      resetExitCode();
+    }
+  });
+
   it('leaves the cause out without the stack trace (#371)', () => {
     const logged: string[] = [];
     try {
@@ -353,6 +389,63 @@ describe('resolveCustomAssets', () => {
       expect(out.files).toHaveLength(1);
       expect(out.theme.customCssLinks?.[0]).toMatch(/^\/_assets\/site\.[0-9a-f]{8}\.css$/);
       expect(warnings).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps both files when two share a basename without hashing, and warns (#418)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cjt-custom-'));
+    try {
+      await mkdir(join(dir, 'css'));
+      await mkdir(join(dir, 'other'));
+      await writeFile(join(dir, 'css', 'extra.css'), 'body{}', 'utf8');
+      await writeFile(join(dir, 'other', 'extra.css'), 'p{}', 'utf8');
+      const warnings: string[] = [];
+      const out = await resolveCustomAssets(
+        {
+          customCssFile: [
+            join(dir, 'css', 'extra.css'),
+            join(dir, 'other', 'extra.css'),
+            join(dir, 'other', 'extra.css'),
+          ],
+          hashCustomAssets: false,
+        },
+        href,
+        (m) => warnings.push(m)
+      );
+      expect(out.theme.customCssLinks).toEqual(['/_assets/extra.css', '/_assets/extra-1.css']);
+      expect(out.files.map((f) => f.path)).toEqual(['_assets/extra.css', '_assets/extra-1.css']);
+      expect(Buffer.from(out.files[1]!.contents).toString('utf8')).toBe('p{}');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('_assets/extra.css');
+      expect(warnings[0]).toContain('_assets/extra-1.css');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('resolveCustomAssets: case-only name clashes (#418)', () => {
+  it('keeps both files when names differ only in case, and warns', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cjt-custom-case-'));
+    try {
+      await mkdir(join(dir, 'a'));
+      await mkdir(join(dir, 'b'));
+      await writeFile(join(dir, 'a', 'extra.css'), 'body{}', 'utf8');
+      await writeFile(join(dir, 'b', 'Extra.css'), 'p{}', 'utf8');
+      const warnings: string[] = [];
+      const out = await resolveCustomAssets(
+        {
+          customCssFile: [join(dir, 'a', 'extra.css'), join(dir, 'b', 'Extra.css')],
+          hashCustomAssets: false,
+        },
+        (p) => '/' + p,
+        (m) => warnings.push(m)
+      );
+      expect(out.files.map((f) => f.path)).toEqual(['_assets/extra.css', '_assets/Extra-1.css']);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('_assets/Extra-1.css');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
