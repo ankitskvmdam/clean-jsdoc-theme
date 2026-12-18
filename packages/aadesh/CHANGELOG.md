@@ -1,5 +1,15 @@
 # @clean-jsdoc-theme/aadesh
 
+## 5.5.1
+
+### Patch Changes
+
+- Updated dependencies [8f16ced]
+- Updated dependencies [d423839]
+  - @clean-jsdoc-theme/setu@5.5.1
+  - @clean-jsdoc-theme/utils@5.5.1
+  - @clean-jsdoc-theme/bhasha@5.5.1
+
 ## 5.5.0
 
 ### Patch Changes

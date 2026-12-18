@@ -1,5 +1,62 @@
 # clean-jsdoc-theme
 
+## 5.5.1
+
+### Patch Changes
+
+- 4b67aca: Build robustness fixes (#418).
+  - JSDoc: a build failure now exits with code 1 even when JSDoc's logger can't be
+    loaded. Before, it surfaced as "Unhandled rejection" and JSDoc exited 0.
+  - With `hashCustomAssets: false`, custom CSS/JS files that share a name (also
+    when the names differ only in case) are all kept: later ones are written as
+    `<name>-1.css`, `<name>-2.css`, … in option order, and the build warns.
+    Identical copies are still written once. Applies to both JSDoc and TypeDoc.
+  - Island bundling restarts esbuild and retries once when its service has died,
+    so long-lived processes such as `typedoc --watch` recover without a restart.
+
+- 8f16ced: Keep a `<playground>`, `<steps>` or `<tabs>` container where it was written (#416).
+
+  Inside a list item or a blockquote (or a `> [!TIP]` callout) the container used
+  to be moved out, which ended the list or quote early; a `<playground>` in a
+  blockquote also stayed a plain code block. It now renders in place, in list
+  items, nested lists, blockquotes and callouts, in Markdown pages and in JSDoc
+  descriptions. Top-level containers render as before. A container tag at column 0
+  right after a list item's text (a lazy continuation line) is still moved out.
+
+- d423839: An inline `{@tutorial name}` in a doc comment, a guide, a tutorial or the README
+  now links to the tutorial page (#407). The link text is the tutorial's title, or
+  the label from `{@tutorial name|label}` or `[label]{@tutorial name}`. An unknown
+  tutorial still shows its name in code font, as an unresolved `{@link}` does.
+
+  A `{@tutorial}` in a parameter or member default value links the same way.
+
+- 46c2272: Leave pages that failed to render out of `llms.txt` and `llms-full.txt` (#417).
+
+  A page skipped from the HTML site with a render warning was still listed in
+  both files, with a link to a `.md` file that was never written. Both files are
+  now built from the pages that rendered, matching the sitemap and search index.
+
+- b46fe47: Search excerpts keep the text of code-labelled links (#408).
+
+  `{@linkcode X}` and unresolved `{@link X}` targets were dropped from search
+  excerpts, leaving gaps such as "Takes its budget from ; see also for…". A code
+  span that is a link's whole label or looks like a JSDoc name path is now kept.
+  The "Extends:" line no longer shows as `Extends:& x20;` in excerpts and search
+  text.
+
+- 82f430d: `strict` now applies in localization extract mode (#352). The footer, favicon, `meta`, logo, custom CSS/JS file and `shiki` grammar checks run before extract mode writes its manifest, so an extract run warns about them like a normal build, and `strict` fails it before anything is written.
+- Updated dependencies [4b67aca]
+- Updated dependencies [8f16ced]
+- Updated dependencies [d423839]
+- Updated dependencies [d58e54c]
+- Updated dependencies [46c2272]
+- Updated dependencies [b46fe47]
+  - @clean-jsdoc-theme/dwar@5.5.1
+  - @clean-jsdoc-theme/setu@5.5.1
+  - @clean-jsdoc-theme/utils@5.5.1
+  - @clean-jsdoc-theme/rang@5.5.1
+  - @clean-jsdoc-theme/bhasha@5.5.1
+
 ## 5.5.0
 
 ### Minor Changes

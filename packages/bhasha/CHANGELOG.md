@@ -1,5 +1,11 @@
 # @clean-jsdoc-theme/bhasha
 
+## 5.5.1
+
+### Patch Changes
+
+- @clean-jsdoc-theme/utils@5.5.1
+
 ## 5.5.0
 
 ### Patch Changes

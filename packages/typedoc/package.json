@@ -1,6 +1,6 @@
 {
   "name": "@clean-jsdoc-theme/typedoc",
-  "version": "5.5.0",
+  "version": "5.5.1",
   "description": "A modern TypeDoc theme with dark mode, built-in search, i18n, and LLM-ready Markdown for every page. Part of clean-jsdoc-theme.",
   "type": "module",
   "main": "./dist/index.js",

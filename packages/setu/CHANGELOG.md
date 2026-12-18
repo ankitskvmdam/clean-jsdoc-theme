@@ -1,5 +1,27 @@
 # @clean-jsdoc-theme/setu
 
+## 5.5.1
+
+### Patch Changes
+
+- 8f16ced: Keep a `<playground>`, `<steps>` or `<tabs>` container where it was written (#416).
+
+  Inside a list item or a blockquote (or a `> [!TIP]` callout) the container used
+  to be moved out, which ended the list or quote early; a `<playground>` in a
+  blockquote also stayed a plain code block. It now renders in place, in list
+  items, nested lists, blockquotes and callouts, in Markdown pages and in JSDoc
+  descriptions. Top-level containers render as before. A container tag at column 0
+  right after a list item's text (a lazy continuation line) is still moved out.
+
+- d423839: An inline `{@tutorial name}` in a doc comment, a guide, a tutorial or the README
+  now links to the tutorial page (#407). The link text is the tutorial's title, or
+  the label from `{@tutorial name|label}` or `[label]{@tutorial name}`. An unknown
+  tutorial still shows its name in code font, as an unresolved `{@link}` does.
+
+  A `{@tutorial}` in a parameter or member default value links the same way.
+  - @clean-jsdoc-theme/utils@5.5.1
+  - @clean-jsdoc-theme/bhasha@5.5.1
+
 ## 5.5.0
 
 ### Patch Changes
