@@ -257,9 +257,9 @@ Body paragraph here with **bold** and \`code\`.
 
 describe('search text — HTML comments', () => {
   it('drops comments first, so a backtick inside one cannot pair with real code', () => {
-    const src = '<!-- it`s -->\n\nSome `code` here.';
+    const src = '<!-- it`s -->\n\nSome `a + b` here.';
     expect(extractExcerpt(src)).toBe('Some here.');
-    expect(extractSearchText(src)).toBe('Some code here.');
+    expect(extractSearchText(src)).toBe('Some a + b here.');
   });
 
   it('drops a comment holding `>` whole', () => {
@@ -429,15 +429,18 @@ describe('search text — length caps (#383)', () => {
 });
 
 describe('search text — code spans of any backtick count (#385)', () => {
-  // [source, excerpt, search text]: the excerpt drops every code span, the
-  // search text unwraps it; an unmatched run is the literal text the page shows.
+  // [source, excerpt, search text]: the excerpt drops a code span unless it is
+  // a namepath (#408), the search text unwraps it; an unmatched run is the
+  // literal text the page shows.
   it.each<[string, string, string]>([
     ['a `` x`y `` b and `` `tick` `` c', 'a b and c', 'a x`y b and `tick` c'],
-    ['one `a` two ``b`` three', 'one two three', 'one a two b three'],
+    ['one `a` two ``b`` three', 'one a two b three', 'one a two b three'],
+    ['one `a + b` two ``c, d`` three', 'one two three', 'one a + b two c, d three'],
     ['x ` a `` b ` c', 'x c', 'x a `` b c'],
     ['`` a ` b', '`` a ` b', '`` a ` b'],
     ['a \\`not code\\` b', 'a `not code` b', 'a `not code` b'],
-    ['a \\\\`code` b', 'a \\ b', 'a \\code b'],
+    ['a \\\\`code` b', 'a \\code b', 'a \\code b'],
+    ['a \\\\`code + 1` b', 'a \\ b', 'a \\code + 1 b'],
     ['`a\n\nb` c', '`a b` c', '`a b` c'],
     ['so `` a < b `` then <kbd>K</kbd> end', 'so then K end', 'so a < b then K end'],
     ['see `a\nb` here', 'see here', 'see a b here'],
@@ -548,5 +551,40 @@ describe('renderHtmlDocument — custom JS order (#299)', () => {
     // so every theme script (module loader and classic helpers alike) is above them.
     expect(html.indexOf('<script', inline + 1)).toBe(-1);
     expect(html.slice(inline).endsWith('</script></body></html>')).toBe(true);
+  });
+});
+
+describe('search excerpt — code link text and character references (#408)', () => {
+  it.each<[string, string]>([
+    // {@linkcode X} renders as a link whose whole label is a code span.
+    ['See [`Other`](/a) and more.', 'See Other and more.'],
+    ['Uses [`Map<K, V>`](/m) here.', 'Uses Map<K, V> here.'],
+    // An unresolved {@link} falls back to a bare code span of its target.
+    ['see also `Missing` here', 'see also Missing here'],
+    ['retry budget from `Queue#retryBudget` now', 'retry budget from Queue#retryBudget now'],
+    ['in `module:queue~Job.run()` now', 'in module:queue~Job.run() now'],
+    // Code that is not a link label nor a namepath is still dropped.
+    ['so `a < b` then', 'so then'],
+    ['call `foo(1, 2)` then', 'call then'],
+  ])('reads %j', (src, excerpt) => {
+    expect(extractExcerpt(src)).toBe(excerpt);
+  });
+
+  it('keeps the issue example readable', () => {
+    expect(extractExcerpt('See [`Other`](/a) and `Other#run`.')).toBe('See Other and Other#run.');
+  });
+
+  it('decodes the numeric reference setu writes after "Extends:"', () => {
+    const src = '**Extends:&#x20;**[Base](/base)\n\nA job.';
+    expect(extractExcerpt(src)).toBe('Extends: Base A job.');
+    expect(extractSearchText(src)).toBe('Extends: Base A job.');
+  });
+
+  it('decodes a numeric reference to punctuation as literal text', () => {
+    expect(extractExcerpt('a &#x3C;b&#x3E; &#42;c&#42; &#35;d')).toBe('a <b> *c* #d');
+  });
+
+  it('leaves a numeric reference inside code alone', () => {
+    expect(extractSearchText('a `&#x20;` b')).toBe('a &#x20; b');
   });
 });
