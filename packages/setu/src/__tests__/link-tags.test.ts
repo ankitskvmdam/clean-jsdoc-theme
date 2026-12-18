@@ -3,6 +3,7 @@ import type { InlineCode, Link, Paragraph, Root, Text } from 'mdast';
 import { hasLinkTag, linkTagsToPhrasing, resolveLinkTags } from '../mdast/link-tags';
 import { inlineCode, p, root, text } from '../mdast/builders';
 import type { ResolvedLink } from '../link-registry';
+import { toMdx } from '../mdx';
 
 /** Stub resolver: a couple of known targets, everything else unresolved. */
 const resolve = (target: string): ResolvedLink | null => {
@@ -253,5 +254,18 @@ describe('resolveLinkTags — inline {@tutorial} (#407)', () => {
     const tree = para('{@tutorial BaseEntity}');
     resolveLinkTags(tree, resolve, resolveTutorial);
     expect(children(tree)).toEqual([{ type: 'inlineCode', value: 'BaseEntity' }]);
+  });
+});
+
+describe('toMdx — braces in link labels (defence in depth)', () => {
+  it('escapes { and } in a tutorial title and a label so MDX reads them as text', () => {
+    const tree = para('{@tutorial x} and {@tutorial x|lab {2+2}}');
+    resolveLinkTags(tree, resolve, (name) =>
+      name === 'x' ? { href: '/x', title: 'Use {globalThis.y = 1} {1+1}' } : null
+    );
+    const out = toMdx(tree);
+    expect(out).toContain('[Use \\{globalThis.y = 1\\} \\{1+1\\}](/x)');
+    // The label is `lab {2+2`; the `}` after the link is prose, which dwar escapes.
+    expect(out).toContain('[lab \\{2+2](/x)');
   });
 });
