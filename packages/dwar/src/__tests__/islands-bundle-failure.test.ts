@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // step (#371). esbuild is mocked here, in its own file, so the real-bundle
 // tests in islands-bundle.test.ts keep the real build.
 const buildMock = vi.hoisted(() => vi.fn());
+const stopMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('esbuild', async (importOriginal) => ({
   ...(await importOriginal<typeof import('esbuild')>()),
   build: buildMock,
+  stop: stopMock,
 }));
 
 const { bundleIslands } = await import('../islands-bundle');
@@ -19,6 +21,52 @@ const HINT = 'reinstall';
 
 beforeEach(() => {
   buildMock.mockReset();
+  stopMock.mockClear();
+});
+
+/** A minimal successful esbuild result for one `sidebar` entry. */
+const okResult = () => ({
+  outputFiles: [{ path: '/out/_islands/sidebar-AAAA.js', text: 'x', contents: new Uint8Array(1) }],
+  metafile: {
+    inputs: {},
+    outputs: { '_islands/sidebar-AAAA.js': { entryPoint: 'island-virtual:sidebar' } },
+  },
+  errors: [],
+  warnings: [],
+});
+
+describe('bundleIslands: a dead esbuild service (#418)', () => {
+  it('restarts esbuild and retries once when its service has stopped', async () => {
+    buildMock
+      .mockRejectedValueOnce(new Error('The service is no longer running: write EPIPE'))
+      .mockResolvedValueOnce(okResult());
+    const out = await bundleIslands({ islands: ['sidebar'] });
+    expect(out.entryPaths.sidebar).toBe('_islands/sidebar-AAAA.js');
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    expect(buildMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('also retries on "The service was stopped"', async () => {
+    buildMock
+      .mockRejectedValueOnce(new Error('The service was stopped'))
+      .mockResolvedValueOnce(okResult());
+    await expect(bundleIslands({ islands: ['sidebar'] })).resolves.toBeDefined();
+    expect(buildMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries only once, then rejects with the step named', async () => {
+    buildMock.mockRejectedValue(new Error('The service is no longer running'));
+    await expect(bundleIslands({ islands: ['sidebar'] })).rejects.toThrow(STEP);
+    expect(buildMock).toHaveBeenCalledTimes(2);
+    expect(stopMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a build failure or a spawn error', async () => {
+    buildMock.mockRejectedValue(new Error('spawn UNKNOWN'));
+    await expect(bundleIslands({ islands: ['sidebar'] })).rejects.toThrow(STEP);
+    expect(buildMock).toHaveBeenCalledTimes(1);
+    expect(stopMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('bundleIslands: esbuild failures (#371)', () => {
