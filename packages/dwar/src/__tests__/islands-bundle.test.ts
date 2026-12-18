@@ -269,7 +269,7 @@ describe('bundleIslands() — cache validation (#376)', () => {
     expect(rewritten.inputs.map((i) => i.path)).not.toContain(gone);
   });
 
-  it('ignores entries in an older format and leaves legacy files alone', async () => {
+  it('ignores entries in an older format and prunes legacy files (#404)', async () => {
     await run();
     const file = await onlyCacheFile();
     const legacyName = join(cacheDir, 'islands-0123456789abcdef.json');
@@ -290,7 +290,8 @@ describe('bundleIslands() — cache validation (#376)', () => {
       expect(has(await run(), SENTINEL)).toBe(false);
     }
 
-    expect(await readFile(legacyName, 'utf8')).toBe(legacy);
+    // The rebuild's write pruned the legacy-format file.
+    await expect(readFile(legacyName, 'utf8')).rejects.toThrow();
   });
 
   it('rebuilds without throwing when the cache file is corrupt', async () => {
