@@ -86,6 +86,35 @@ describe('island cache pruning (#404)', () => {
     expect((await readdir(dir)).sort()).toEqual(['input.js', 'unrelated.json', v3(1)].sort());
   });
 
+  it('leaves files that are not cache-shaped alone (shared cache dir)', async () => {
+    const others = [
+      'islands-notes.json',
+      'islands-v2-notes.json',
+      'islands-v3-notes.json',
+      'islands-v4-0123456789abcdef.json',
+      'islands-notes.json.1.aaaaaaaaaaaa.tmp',
+    ];
+    for (const name of others) {
+      await writeFile(join(dir, name), '{}');
+      await utimes(join(dir, name), ago(2 * 3_600_000), ago(2 * 3_600_000));
+    }
+    await writeIslandCache(join(dir, v3(1)), [input], [], result);
+    expect((await readdir(dir)).sort()).toEqual(['input.js', v3(1), ...others].sort());
+  });
+
+  it('breaks mtime ties by name so the kept set is deterministic', async () => {
+    const t = ago(3_600_000);
+    for (let i = 0; i < ISLAND_CACHE_MAX_ENTRIES + 1; i++) {
+      await writeFile(join(dir, v3(200 + i)), '{}');
+      await utimes(join(dir, v3(200 + i)), t, t);
+    }
+    await writeIslandCache(join(dir, v3(1)), [input], [], result);
+    const kept = (await readdir(dir)).filter((f) => f.startsWith('islands-v3-')).sort();
+    const expected = [v3(1)];
+    for (let i = 0; i < ISLAND_CACHE_MAX_ENTRIES - 1; i++) expected.push(v3(200 + i));
+    expect(kept).toEqual(expected.sort());
+  });
+
   it('keeps only the most recently used current-format entries', async () => {
     const total = ISLAND_CACHE_MAX_ENTRIES + 2;
     for (let i = 0; i < total; i++) {
@@ -116,7 +145,7 @@ describe('island cache pruning (#404)', () => {
 
   it('fails soft when an entry cannot be removed', async () => {
     // A directory with an entry-like name: rm() without `recursive` rejects.
-    await mkdir(join(dir, 'islands-v2-locked.json'));
+    await mkdir(join(dir, 'islands-v2-00000000000000ff.json'));
     await expect(writeIslandCache(join(dir, v3(1)), [input], [], result)).resolves.toBeUndefined();
     expect(await readdir(dir)).toContain(v3(1));
   });

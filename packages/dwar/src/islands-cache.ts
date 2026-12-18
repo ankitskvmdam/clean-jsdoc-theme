@@ -35,11 +35,12 @@
  * `node_modules/.cache/clean-jsdoc-theme`.
  *
  * Pruning (#404): after each successful write, the cache directory is pruned
- * of `islands-*.json` files from older formats, of abandoned temp files older
- * than an hour, and of all but the ISLAND_CACHE_MAX_ENTRIES most recently used
- * current-format entries (a hit refreshes an entry's mtime). The entry just
- * written is never removed. Pruning is best-effort: a file another process
- * holds open (Windows) or already removed is skipped.
+ * of legacy-format entries (`islands-<hex>.json`, `islands-v2-<hex>.json`), of
+ * abandoned temp files older than an hour, and of all but the
+ * ISLAND_CACHE_MAX_ENTRIES most recently used current-format entries (a hit
+ * refreshes an entry's mtime). Only these exact file-name shapes are touched;
+ * the entry just written is never removed. Pruning is best-effort: a file
+ * another process holds open (Windows) or already removed is skipped.
  *
  * Everything here is best-effort: reads never throw (any problem is a miss),
  * and a failed write leaves no partial file behind (temp file + rename).
@@ -356,9 +357,14 @@ export async function writeIslandCache(
   await pruneIslandCache(dirname(file), basename(file));
 }
 
+// Only the exact shapes this module (and earlier versions of it) wrote are
+// touched, so a cache dir shared with other files never loses them:
+// current `islands-v3-<16 hex>.json`; legacy `islands-<16 hex>.json` (pre-#376)
+// and `islands-v2-<16 hex>.json`; temp files `<entry>.<pid>.<hex>.tmp`. Newer
+// formats (v4+) are left for the theme version that wrote them.
 const CURRENT_ENTRY = new RegExp(`^islands-v${ISLAND_CACHE_FORMAT}-[0-9a-f]{16}\\.json$`);
-const ANY_ENTRY = /^islands-.*\.json$/;
-const TEMP_FILE = /^islands-.*\.json\..*\.tmp$/;
+const LEGACY_ENTRY = /^islands-(?:v2-)?[0-9a-f]{16}\.json$/;
+const TEMP_FILE = /^islands-(?:v\d+-)?[0-9a-f]{16}\.json\.\d+\.[0-9a-f]+\.tmp$/;
 
 /**
  * Remove stale cache files from `dir` (see the module comment), never `keep`.
@@ -367,27 +373,36 @@ const TEMP_FILE = /^islands-.*\.json\..*\.tmp$/;
 async function pruneIslandCache(dir: string, keep: string): Promise<void> {
   try {
     const now = Date.now();
+    const names = (await readdir(dir)).filter(
+      (name) =>
+        name !== keep &&
+        (CURRENT_ENTRY.test(name) || LEGACY_ENTRY.test(name) || TEMP_FILE.test(name))
+    );
+    const stats = await Promise.all(
+      names.map(async (name) => {
+        try {
+          return { name, mtime: (await stat(join(dir, name))).mtimeMs };
+        } catch {
+          return undefined; // Already gone (another process pruned it).
+        }
+      })
+    );
     const current: Array<{ name: string; mtime: number }> = [];
     const doomed: string[] = [];
-    for (const name of await readdir(dir)) {
-      if (name === keep) continue;
-      const isTemp = TEMP_FILE.test(name);
-      if (!isTemp && !ANY_ENTRY.test(name)) continue;
-      let mtime: number;
-      try {
-        mtime = (await stat(join(dir, name))).mtimeMs;
-      } catch {
-        continue; // Already gone (another process pruned it).
-      }
-      if (isTemp) {
-        if (now - mtime > STALE_TEMP_MS) doomed.push(name);
-      } else if (CURRENT_ENTRY.test(name)) {
-        current.push({ name, mtime });
+    for (const entry of stats) {
+      if (!entry) continue;
+      if (TEMP_FILE.test(entry.name)) {
+        if (now - entry.mtime > STALE_TEMP_MS) doomed.push(entry.name);
+      } else if (CURRENT_ENTRY.test(entry.name)) {
+        current.push(entry);
       } else {
-        doomed.push(name);
+        doomed.push(entry.name);
       }
     }
-    current.sort((a, b) => b.mtime - a.mtime);
+    // The cap is per directory, shared by every process and configuration
+    // using it; more live configs than the cap only cost a rebuild on a miss.
+    // Ties on mtime are broken by name so the kept set is deterministic.
+    current.sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const { name } of current.slice(ISLAND_CACHE_MAX_ENTRIES - 1)) doomed.push(name);
     await Promise.all(doomed.map((name) => rm(join(dir, name)).catch(() => {})));
   } catch {
