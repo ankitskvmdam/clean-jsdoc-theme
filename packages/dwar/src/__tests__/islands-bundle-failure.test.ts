@@ -61,6 +61,45 @@ describe('bundleIslands: a dead esbuild service (#418)', () => {
     expect(stopMock).toHaveBeenCalledTimes(1);
   });
 
+  it('restarts esbuild once for concurrent builds that hit the same dead service', async () => {
+    // Both in-flight builds fail on the dead service; the first to see it
+    // restarts esbuild, the second must not stop the fresh service again.
+    let calls = 0;
+    buildMock.mockImplementation(() => {
+      calls++;
+      return calls <= 2
+        ? Promise.reject(new Error('The service is no longer running'))
+        : Promise.resolve(okResult());
+    });
+    const [a, b] = await Promise.all([
+      bundleIslands({ islands: ['sidebar'] }),
+      bundleIslands({ islands: ['sidebar'] }),
+    ]);
+    expect(a.entryPaths.sidebar).toBe('_islands/sidebar-AAAA.js');
+    expect(b.entryPaths.sidebar).toBe('_islands/sidebar-AAAA.js');
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    expect(buildMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not stop a service restarted after the failed build started', async () => {
+    // `late` starts on the dead service and fails only later; `early` fails at
+    // once and restarts esbuild. When `late` then fails, the service it used is
+    // already replaced: it must retry without stopping the fresh one.
+    let rejectLate: (e: Error) => void = () => {};
+    buildMock
+      .mockImplementationOnce(() => new Promise((_, reject) => (rejectLate = reject)))
+      .mockRejectedValueOnce(new Error('The service is no longer running'))
+      .mockResolvedValue(okResult());
+    const late = bundleIslands({ islands: ['sidebar'] });
+    const early = bundleIslands({ islands: ['sidebar'] });
+    await expect(early).resolves.toBeDefined();
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    rejectLate(new Error('The service was stopped'));
+    await expect(late).resolves.toBeDefined();
+    expect(stopMock).toHaveBeenCalledTimes(1);
+    expect(buildMock).toHaveBeenCalledTimes(4);
+  });
+
   it('does not retry a build failure or a spawn error', async () => {
     buildMock.mockRejectedValue(new Error('spawn UNKNOWN'));
     await expect(bundleIslands({ islands: ['sidebar'] })).rejects.toThrow(STEP);

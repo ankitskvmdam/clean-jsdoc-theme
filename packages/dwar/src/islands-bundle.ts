@@ -26,7 +26,8 @@
  * process fails with "The service is no longer running" — which broke every
  * rebuild under `typedoc --watch` until a restart (#418). So on a dead-service
  * error, esbuild is stopped (which clears its handle, so the next call spawns
- * a fresh service) and the build is retried once.
+ * a fresh service) and the build is retried once. Concurrent builds share one
+ * restart (see `restartEsbuild`).
  *
  * If esbuild fails — it can't start (its platform binary is missing or
  * blocked) or the build itself errors — the returned promise rejects with an
@@ -207,13 +208,14 @@ export async function bundleIslands(opts: BundleIslandsOptions = {}): Promise<Bu
 
   let buildResult: BuildResult<{ write: false; metafile: true }>;
   try {
+    const generation = esbuildGeneration;
     try {
       buildResult = await runBuild();
     } catch (err) {
       if (!isDeadServiceError(err)) throw err;
       // esbuild's service process died earlier in this Node process (#418):
       // drop its handle so the retry spawns a fresh one.
-      await stopEsbuild();
+      await restartEsbuild(generation);
       buildResult = await runBuild();
     }
   } catch (err) {
@@ -255,6 +257,26 @@ export async function bundleIslands(opts: BundleIslandsOptions = {}): Promise<Bu
   }
 
   return result;
+}
+
+/**
+ * esbuild's service is process-global, and `stop()` also kills builds in
+ * flight on it. Every restart bumps this counter; a build records it when it
+ * starts. A build that then fails on a dead service stops esbuild only if no
+ * restart happened since it started (the dead service is still the current
+ * one). Otherwise it waits for that restart and retries, so concurrent
+ * builds that hit the same dead service stop it once, and a fresh service
+ * with builds in flight is never stopped by a late failure.
+ */
+let esbuildGeneration = 0;
+let esbuildRestart: Promise<void> = Promise.resolve();
+
+function restartEsbuild(startedAt: number): Promise<void> {
+  if (startedAt === esbuildGeneration) {
+    esbuildGeneration++;
+    esbuildRestart = stopEsbuild();
+  }
+  return esbuildRestart;
 }
 
 /**
