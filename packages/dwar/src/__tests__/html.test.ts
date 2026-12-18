@@ -588,3 +588,32 @@ describe('search excerpt — code link text and character references (#408)', ()
     expect(extractSearchText('a `&#x20;` b')).toBe('a &#x20; b');
   });
 });
+
+describe('search excerpt — review follow-ups (#408)', () => {
+  it('keeps a decoded word joiner as text, not the JSX paragraph guard', () => {
+    expect(extractExcerpt('a&#x2060;b')).toBe('a\u2060b');
+    expect(extractSearchText('a&#x2060;b')).toBe('a\u2060b');
+  });
+
+  it.each<[string, string]>([
+    ['x `Other#run` y', 'x Other#run y'],
+    ['x `module:a/b~C` y', 'x module:a/b~C y'],
+    ['x `module:queue-retryjob~RetryJob#retry()` y', 'x module:queue-retryjob~RetryJob#retry() y'],
+    ['x `event:change` y', 'x event:change y'],
+    ['x `_private.$id` y', 'x _private.$id y'],
+  ])('keeps namepath %j', (src, excerpt) => {
+    expect(extractExcerpt(src)).toBe(excerpt);
+  });
+
+  it.each([
+    'https://example.com',
+    '3.14',
+    'src/index.ts',
+    'true',
+    'kebab-case',
+    '@scope/pkg',
+    'a/b',
+  ])('drops non-namepath code %j', (code) => {
+    expect(extractExcerpt(`x \`${code}\` y`)).toBe('x y');
+  });
+});

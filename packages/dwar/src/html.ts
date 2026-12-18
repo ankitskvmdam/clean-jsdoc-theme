@@ -374,8 +374,13 @@ const charRange = (from: number, to: number): string =>
 const PARK_BASE = 0xe000;
 const GUARD = String.fromCharCode(PARK_BASE + 0xff);
 const GENUINE = new RegExp(charRange(PARK_BASE, PARK_BASE + 0xff), 'g');
+/**
+ * A decoded `&#x2060;` is held here, outside the ASCII park, so the tag strip
+ * doesn't take it for setu's {@link JSX_PARAGRAPH_GUARD} and drop it (#408).
+ */
+const PARKED_JOINER = String.fromCharCode(PARK_BASE + 0x80);
 const PARKED = new RegExp(
-  `${GUARD}(${charRange(PARK_BASE + 0x100, PARK_BASE + 0x1ff)})|${charRange(PARK_BASE, PARK_BASE + 0x7f)}`,
+  `${GUARD}(${charRange(PARK_BASE + 0x100, PARK_BASE + 0x1ff)})|${charRange(PARK_BASE, PARK_BASE + 0x80)}`,
   'g'
 );
 const parkChar = (ch: string): string => String.fromCharCode(PARK_BASE + ch.charCodeAt(0));
@@ -384,9 +389,13 @@ const PUNCTUATION = /[!-/:-@[-`{-~]/g;
 /**
  * A code span the excerpt keeps (#408): a JSDoc namepath such as `Queue`,
  * `Other#run` or `module:queue~Job.run()` — what an unresolved `{@link}` falls
- * back to — rather than an expression or snippet, which is still dropped.
+ * back to — rather than an expression or snippet, which is still dropped. Each
+ * segment starts with a letter, `_` or `$`; only a `module:`/`event:`/
+ * `external:` name may hold `/` or `-` (`module:a/b~C`), so a URL, a number, a
+ * file path, `kebab-case` or a literal (`true`, `null`) is not a namepath.
  */
-const NAMEPATH = /^[\p{L}\p{N}_$][\p{L}\p{N}_$.#~:/@-]*(?:\(\))?$/u;
+const NAMEPATH =
+  /^(?!(?:true|false|null|undefined)$)(?:(?:module|event|external):[\p{L}_$][\p{L}\p{N}_$./-]*|[\p{L}_$][\p{L}\p{N}_$]*)(?:[.#~][\p{L}_$][\p{L}\p{N}_$]*)*(?:\(\))?$/u;
 
 /** A decimal or hex numeric character reference (`&#x20;`, `&#42;`). */
 const CHAR_REF = /&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));/g;
@@ -396,8 +405,9 @@ const CHAR_REF = /&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));/g;
  * space inside bold as `&#x20;` (`**Extends:&#x20;**`), and the mark strip would
  * otherwise eat its `#` and leave `& x20;`. A decoded ASCII punctuation mark is
  * parked, so `&#x3C;` reads as a literal `<`, not a tag; a decoded character in
- * the parking range is guarded like one already in the text; an invalid code
- * point stays as written.
+ * the parking range is guarded like one already in the text, and a decoded
+ * U+2060 is parked so the tag strip keeps it; an invalid code point stays as
+ * written.
  */
 function decodeCharRefs(text: string): string {
   return text.replace(CHAR_REF, (ref, hex?: string, dec?: string) => {
@@ -407,6 +417,7 @@ function decodeCharRefs(text: string): string {
       return GUARD + String.fromCharCode(cp + 0x100);
     }
     const ch = String.fromCodePoint(cp);
+    if (ch === JSX_PARAGRAPH_GUARD) return PARKED_JOINER;
     return ch.replace(PUNCTUATION, parkChar);
   });
 }
@@ -498,9 +509,11 @@ function parkEscapes(text: string, code: 'drop' | 'keep'): string {
 /** Restore what {@link parkEscapes} parked, and any guarded private-use character. */
 function unparkAll(text: string): string {
   return text.replace(PARKED, (ch, guarded?: string) =>
-    String.fromCharCode(
-      guarded !== undefined ? guarded.charCodeAt(0) - 0x100 : ch.charCodeAt(0) - PARK_BASE
-    )
+    ch === PARKED_JOINER
+      ? JSX_PARAGRAPH_GUARD
+      : String.fromCharCode(
+          guarded !== undefined ? guarded.charCodeAt(0) - 0x100 : ch.charCodeAt(0) - PARK_BASE
+        )
   );
 }
 
