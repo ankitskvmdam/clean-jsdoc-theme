@@ -297,7 +297,9 @@ export function buildReadmePage(
 ): Page | null {
   const tree: Root = { type: 'root', children: htmlToMdastBlocks(readmeHtml) };
   if (tree.children.length === 0) return null;
-  if (resolveLink) resolveLinkTags(tree, resolveLink, resolveTutorial);
+  if (resolveLink || resolveTutorial) {
+    resolveLinkTags(tree, resolveLink ?? (() => null), resolveTutorial);
+  }
   // Prose `iframe` fences → <Embed/> (after normalization, before toMdx).
   resolveEmbedFences(tree);
 
@@ -472,7 +474,9 @@ export function buildDocPages(
 
     const tree = contentToMdast(body, input.type);
     if (tree.children.length === 0) continue;
-    if (resolveLink) resolveLinkTags(tree, resolveLink, resolveTutorial);
+    if (resolveLink || resolveTutorial) {
+      resolveLinkTags(tree, resolveLink ?? (() => null), resolveTutorial);
+    }
     // Prose `iframe` fences → <Embed/> (after normalization, before toMdx).
     resolveEmbedFences(tree);
 

@@ -1,7 +1,28 @@
 import type { PhrasingContent, Root, RootContent } from 'mdast';
 import { ClassMember, ClassView, ContainerView, MemberBuckets } from '../class-view';
-import { memberAnchor, TDoclet, TDocletOverload, TDocletParam, TDocletTypeParam } from '@clean-jsdoc-theme/utils';
-import { emphasis, h, hr, inlineCode, li, link, memberHeading, memberMeta, p, root, signature, strong, text, ul } from './builders';
+import {
+  memberAnchor,
+  TDoclet,
+  TDocletOverload,
+  TDocletParam,
+  TDocletTypeParam,
+} from '@clean-jsdoc-theme/utils';
+import {
+  emphasis,
+  h,
+  hr,
+  inlineCode,
+  li,
+  link,
+  memberHeading,
+  memberMeta,
+  p,
+  root,
+  signature,
+  strong,
+  text,
+  ul,
+} from './builders';
 import {
   docletBlocks,
   DocletBlocksOptions,
@@ -169,7 +190,9 @@ export function moduleIndexBlocks(
           const name = m.name ?? m.longname ?? '(anonymous)';
           const resolved = m.longname ? (resolve?.(m.longname) ?? null) : null;
           const child: PhrasingContent =
-            resolved && !resolved.external ? link(resolved.href, inlineCode(name)) : inlineCode(name);
+            resolved && !resolved.external
+              ? link(resolved.href, inlineCode(name))
+              : inlineCode(name);
           return li(p(child));
         })
       )
@@ -285,7 +308,10 @@ function formatCallable(
 }
 
 /** The class instance type for a constructor's return, e.g. `Component<P, S>`. */
-function instanceType(className: string, typeParams: readonly TDocletTypeParam[] | undefined): string {
+function instanceType(
+  className: string,
+  typeParams: readonly TDocletTypeParam[] | undefined
+): string {
   if (!typeParams || typeParams.length === 0) return className;
   return `${className}<${typeParams.map((tp) => tp.name).join(', ')}>`;
 }
@@ -312,7 +338,12 @@ function tsCallableSignature(
   returns: readonly TDocletParam[] | undefined
 ): string {
   const ret = tsType(returns?.[0]?.type);
-  return formatCallable(name, tsTypeParamParts(typeParams), tsParamParts(params), ret ? `: ${ret}` : '');
+  return formatCallable(
+    name,
+    tsTypeParamParts(typeParams),
+    tsParamParts(params),
+    ret ? `: ${ret}` : ''
+  );
 }
 
 // A character that prints nothing on its own: whitespace of any kind (space,
@@ -664,7 +695,9 @@ export function memberBlocks(
     // The shared body (description/examples/…) renders once with its
     // per-signature sections suppressed, then every signature stacks below with
     // its own parameters/returns — matching default TypeDoc.
-    out.push(...docletBlocks(member, { ...options, skip: [...skip, ...SHARED_BODY_SKIP_FOR_OVERLOADS] }));
+    out.push(
+      ...docletBlocks(member, { ...options, skip: [...skip, ...SHARED_BODY_SKIP_FOR_OVERLOADS] })
+    );
     out.push(...overloadSignatureBlocks(member, options));
     return out;
   }
@@ -716,7 +749,9 @@ export function classRelationsBlocks(
       refs!.forEach((r, i) => {
         if (i > 0) children.push(text(', '));
         const resolved = resolveLink?.(r) ?? null;
-        children.push(resolved && !resolved.external ? link(resolved.href, inlineCode(r)) : inlineCode(r));
+        children.push(
+          resolved && !resolved.external ? link(resolved.href, inlineCode(r)) : inlineCode(r)
+        );
       });
       return p(...children);
     });
@@ -739,7 +774,9 @@ function relationLinkName(
 ): PhrasingContent {
   const resolved = resolveLink?.(longname) ?? null;
   const shortName = shortRelationName(longname);
-  return resolved && !resolved.external ? link(resolved.href, inlineCode(shortName)) : inlineCode(shortName);
+  return resolved && !resolved.external
+    ? link(resolved.href, inlineCode(shortName))
+    : inlineCode(shortName);
 }
 
 /**
@@ -761,9 +798,10 @@ function relationshipBlocks(view: ContainerView, options: ClassViewToMdastOption
     const selfName = view.doclet.name ?? view.doclet.longname ?? '';
     out.push(h(4, text('Hierarchy')));
     out.push(
-      ul(
-        [...chain.map((ln) => li(p(relationLinkName(ln, resolveLink)))), li(p(inlineCode(selfName)))]
-      )
+      ul([
+        ...chain.map((ln) => li(p(relationLinkName(ln, resolveLink)))),
+        li(p(inlineCode(selfName))),
+      ])
     );
   }
 
@@ -792,10 +830,7 @@ function relationshipBlocks(view: ContainerView, options: ClassViewToMdastOption
  * JSDoc already shows its own "Overrides:" line via {@link relationsBlocks} in
  * `docletBlocks` — untouched by this helper.
  */
-function memberRelationCaption(
-  member: ClassMember,
-  options: DocletBlocksOptions
-): RootContent[] {
+function memberRelationCaption(member: ClassMember, options: DocletBlocksOptions): RootContent[] {
   if (options.flavor !== 'typedoc') return [];
   const resolveLink = options.resolveLink;
   const caption = (label: string, longname: string): RootContent => {
@@ -853,7 +888,8 @@ export function containerViewToMdast(
   // section below is redundant and gets skipped.
   let typedefDeclEmitted = false;
   if (fnVarPage && !fnOverloaded) {
-    const sig = view.kind === 'variable' ? variableSignature(view.doclet) : tsMemberSignature(view.doclet);
+    const sig =
+      view.kind === 'variable' ? variableSignature(view.doclet) : tsMemberSignature(view.doclet);
     if (sig) blocks.push(signature(sig));
   } else if (options.flavor === 'typedoc' && view.kind === 'typedef') {
     const sig = typedefSignature(view.doclet);
@@ -921,7 +957,12 @@ export function containerViewToMdast(
     // member-level params on the same longname.
     const ctorParams = paramsList(
       view.constructorParams,
-      { slots: options.slots, longname: view.doclet.longname, resolveLink: options.resolveLink },
+      {
+        slots: options.slots,
+        longname: view.doclet.longname,
+        resolveLink: options.resolveLink,
+        resolveTutorial: options.resolveTutorial,
+      },
       'constructor.params'
     );
     // The separately-documented constructor description (only when a class has
@@ -976,7 +1017,9 @@ export function containerViewToMdast(
       // shiki-highlighted inline `<Signature>` (same look as the member
       // headings), built from the documented `@param {T}` types.
       blocks.push(hr(), h(2, text('Constructor')));
-      blocks.push(signature(tsConstructorSignature(ctorName, view.doclet.typeParams, ctorSigParams)));
+      blocks.push(
+        signature(tsConstructorSignature(ctorName, view.doclet.typeParams, ctorSigParams))
+      );
       blocks.push(...ctorDescription);
       if (ctorParams) blocks.push(p(strong(text('Parameters'))), ctorParams);
     }

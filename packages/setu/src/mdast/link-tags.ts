@@ -58,15 +58,16 @@ export type TutorialResolver = (name: string) => { href: string; title: string }
 
 /**
  * Whether `value` carries at least one `{@link}` / `{@linkcode}` /
- * `{@linkplain}` tag (either shape); a `{@tutorial}` alone does not count.
+ * `{@linkplain}` tag (either shape). A `{@tutorial}` counts only when
+ * `withTutorial` is set (the caller holds a tutorial resolver).
  * `TAG_RE` is global/stateful, so its `lastIndex` is reset before and after
  * the probe.
  */
-export function hasLinkTag(value: string): boolean {
+export function hasLinkTag(value: string, withTutorial = false): boolean {
   TAG_RE.lastIndex = 0;
   let hit = false;
   for (let m = TAG_RE.exec(value); m; m = TAG_RE.exec(value)) {
-    if ((m[2] ?? m[4]) !== 'tutorial') {
+    if (withTutorial || (m[2] ?? m[4]) !== 'tutorial') {
       hit = true;
       break;
     }
