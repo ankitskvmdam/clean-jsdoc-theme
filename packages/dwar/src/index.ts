@@ -738,11 +738,17 @@ export async function render(manifest: SiteManifest, opts: RenderOptions): Promi
   // fails systemically (#401) — counting them would hide that failure.
   let renderedContent = 0;
   const contentErrors: RenderError[] = [];
+  // The pages that actually rendered, in manifest order. Everything published
+  // about the site's pages (search index, sitemap, llms.txt) must agree with the
+  // HTML that exists, so a page that failed to compile is left out of all of
+  // them (#417).
+  const renderedPages: Page[] = [];
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
     const isContent = manifest.pages[i].frontmatter.kind !== 'source';
     if (result.ok) {
       files.push(result.file);
+      renderedPages.push(manifest.pages[i]);
       renderedPageCount++;
       if (isContent) renderedContent++;
       if (result.mdFile) files.push(result.mdFile);
@@ -780,8 +786,8 @@ export async function render(manifest: SiteManifest, opts: RenderOptions): Promi
   // member deep-links. This is the ONLY search index the theme ships.
   files.push({ path: searchIndexPath, contents: JSON.stringify([...search, ...memberEntries]) });
 
-  // sitemap.xml — one `<loc>` per non-hidden page (`search` is exactly that set:
-  // source-viewer pages are hidden, so they're excluded). Gated on `siteUrl`
+  // sitemap.xml — one `<loc>` per rendered non-hidden page (`search` is exactly
+  // that set: failed pages never reach it, and source-viewer pages are hidden). Gated on `siteUrl`
   // (the protocol needs absolute URLs); an unparseable URL yields no sitemap
   // rather than a broken one.
   if (opts.siteUrl) {
@@ -796,9 +802,11 @@ export async function render(manifest: SiteManifest, opts: RenderOptions): Promi
   // llms.txt / llms-full.txt — an llmstxt.org index linking each page's companion
   // .md. Needs absolute URLs, so it's gated on `siteUrl` exactly like the sitemap;
   // the bridge owns the "enabled but no siteUrl" warning (render() stays pure).
+  // Built from the rendered pages only: a failed page has no HTML and no
+  // companion .md to link (#417). Nav entries pointing at it are then skipped.
   if (opts.siteUrl && opts.llmsTxt) {
     const built = buildLlmsTxt({
-      manifest,
+      manifest: { ...manifest, pages: renderedPages },
       siteUrl: opts.siteUrl,
       basePath,
       config: opts.llmsTxt,
