@@ -2567,25 +2567,6 @@ async function runPublish(
     }
   }
 
-  // Localization extract mode (aadesh, Phase 3): when CLEAN_JSDOC_THEME_EXTRACT
-  // names a path, write the translatable slot template there and STOP — skipping
-  // the expensive render/island-bundle. aadesh spawns jsdoc with this
-  // env var set to harvest the template, then drives the per-locale builds.
-  failOnStrictOptionErrors();
-  const extractPath = process.env.CLEAN_JSDOC_THEME_EXTRACT?.trim();
-  if (extractPath) {
-    const target = resolvePath(extractPath);
-    await progress.stage('Writing extract manifest', async () => {
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, JSON.stringify(toExtractManifest(manifest), null, 2) + '\n', 'utf8');
-    });
-    console.log(
-      `clean-jsdoc-theme: extract mode — wrote ${manifest.slots?.length ?? 0} slot(s) to ${target}`
-    );
-    report.optionProblems();
-    return;
-  }
-
   // Resolve siteName (text or logo set) and copy any local logo images into the
   // output before render, so the served paths are baked into the markup. The
   // shape was already validated above; `prepareSiteName` now only does the
@@ -2645,8 +2626,29 @@ async function runPublish(
   // User grammar files are read here (the I/O layer) so render() stays pure.
   const shikiLangs = await resolveShikiLangs(opts.shiki, warnOption);
   // Every option has been resolved by now; under strict, stop before rendering
-  // or writing anything if any of them had a problem.
+  // or writing anything (the extract manifest included) if any of them had a
+  // problem. Resolving only reads files: outputs are written after render.
   failOnStrictOptionErrors();
+
+  // Localization extract mode (aadesh, Phase 3): when CLEAN_JSDOC_THEME_EXTRACT
+  // names a path, write the translatable slot template there and STOP — skipping
+  // the expensive render/island-bundle. aadesh spawns jsdoc with this
+  // env var set to harvest the template, then drives the per-locale builds.
+  // The option checks above already ran (and `strict` already failed on them),
+  // so an extract run reports the same option problems as a normal build (#352).
+  const extractPath = process.env.CLEAN_JSDOC_THEME_EXTRACT?.trim();
+  if (extractPath) {
+    const target = resolvePath(extractPath);
+    await progress.stage('Writing extract manifest', async () => {
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, JSON.stringify(toExtractManifest(manifest), null, 2) + '\n', 'utf8');
+    });
+    console.log(
+      `clean-jsdoc-theme: extract mode — wrote ${manifest.slots?.length ?? 0} slot(s) to ${target}`
+    );
+    report.optionProblems();
+    return;
+  }
 
   const absoluteDestination = resolvePath(destination);
   // Cache the island esbuild bundle across builds — see RenderOptions.islandCacheDir;
