@@ -422,6 +422,32 @@ describe('resolveCustomAssets', () => {
   });
 });
 
+describe('resolveCustomAssets: case-only name clashes (#418)', () => {
+  it('keeps both files when names differ only in case, and warns', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cjt-custom-case-'));
+    try {
+      await mkdir(join(dir, 'a'));
+      await mkdir(join(dir, 'b'));
+      await writeFile(join(dir, 'a', 'extra.css'), 'body{}', 'utf8');
+      await writeFile(join(dir, 'b', 'Extra.css'), 'p{}', 'utf8');
+      const warnings: string[] = [];
+      const out = await resolveCustomAssets(
+        {
+          customCssFile: [join(dir, 'a', 'extra.css'), join(dir, 'b', 'Extra.css')],
+          hashCustomAssets: false,
+        },
+        (p) => '/' + p,
+        (m) => warnings.push(m)
+      );
+      expect(out.files.map((f) => f.path)).toEqual(['_assets/extra.css', '_assets/Extra-1.css']);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('_assets/Extra-1.css');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('normalizeMeta', () => {
   it('keeps string→string attribute maps, trimming values', () => {
     expect(

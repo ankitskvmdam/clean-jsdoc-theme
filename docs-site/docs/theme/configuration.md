@@ -872,9 +872,11 @@ cleanJsdocTheme: { customCssFile: "./extra.css", customJsFile: "./extra.js" }
 ### `hashCustomAssets`
 
 Whether custom-asset filenames are content-hashed (for cache-busting). Set
-`false` to keep stable, unhashed names. Without the hash, two different files
-that share a name (`css/extra.css`, `other/extra.css`) are both kept: the later
-one is written as `extra-1.css`, and the build warns.
+`false` to keep stable, unhashed names. Without the hash, files with different
+content whose names match (ignoring case), such as `css/extra.css` and
+`other/extra.css`, are all kept: in option order, each later one gets the next
+free numbered name (`extra-1.css`, `extra-2.css`, …), and the build warns. A
+file listed twice, or an identical copy, is written once.
 
 **Expected:** a boolean. Defaults to `true`.
 

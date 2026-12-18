@@ -38,8 +38,11 @@ import type {
 } from '@clean-jsdoc-theme/setu';
 import type { PlaygroundProvider } from '@clean-jsdoc-theme/utils';
 
-/** dwar's `claimAssetPath`, loaded at runtime with the other ESM deps. */
-type ClaimAssetPath = typeof import('@clean-jsdoc-theme/dwar').claimAssetPath;
+/** dwar's asset-name helpers, loaded at runtime with the other ESM deps. */
+type AssetNames = Pick<
+  typeof import('@clean-jsdoc-theme/dwar'),
+  'claimAssetPath' | 'assetCollisionMessage'
+>;
 import { writeOutputFiles } from './write-output-files';
 import { httpsFetch } from './https-fetch';
 
@@ -143,7 +146,7 @@ async function loadDep<T>(name: string, requiredExports: readonly string[]): Pro
 const loadSetu = (): Promise<typeof import('@clean-jsdoc-theme/setu')> =>
   loadDep('@clean-jsdoc-theme/setu', ['generateSite', 'stampSite']);
 const loadDwar = (): Promise<typeof import('@clean-jsdoc-theme/dwar')> =>
-  loadDep('@clean-jsdoc-theme/dwar', ['render', 'claimAssetPath']);
+  loadDep('@clean-jsdoc-theme/dwar', ['render', 'claimAssetPath', 'assetCollisionMessage']);
 const loadUtils = (): Promise<typeof import('@clean-jsdoc-theme/utils')> =>
   loadDep('@clean-jsdoc-theme/utils', [
     'validateThemeOpts',
@@ -598,10 +601,11 @@ function contentHash(bytes: Uint8Array): string {
  * own bytes — never concatenated). The asset name is `<base>.<hash>.<ext>` when
  * `hash` is on (the hash is content-derived → stable URL for unchanged files),
  * else the bare `<base><ext>`. A file that can't be read is skipped with a
- * warning (resilient, like `prepareSiteName`). The same file is emitted once;
- * a different file that would get a taken served name (two same-named files
- * with `hashCustomAssets: false`) is renamed `<base>-<n><ext>` via `claimAsset`
- * (dwar's `claimAssetPath`) and warned about (#418).
+ * warning (resilient, like `prepareSiteName`). Bytes already written under the
+ * same name (the same file twice, or a copy) are emitted once, as hashed names
+ * are; a different file that would get a taken served name (same-named files
+ * with `hashCustomAssets: false`, compared case-insensitively) is renamed
+ * `<base>-<n><ext>` via dwar's `claimAssetPath` and warned about (#418).
  *
  * Only local file paths are copied. An entry that isn't a string (v4's
  * `add_style_path`/`add_script_path` took `{ href, integrity, crossorigin }`
@@ -615,7 +619,7 @@ async function copyCustomFiles(
   label: string,
   remoteAlternative: string,
   hrefForServed: (servedPath: string) => string,
-  claimAsset: ClaimAssetPath,
+  assetNames: AssetNames,
   warn: WarnSink = consoleWarn
 ): Promise<{ links: string[]; files: OutputFile[] }> {
   const entries = raw === undefined || raw === null ? [] : Array.isArray(raw) ? raw : [raw];
@@ -652,14 +656,12 @@ async function copyCustomFiles(
     }
     const base = basename(trimmed, extname(trimmed)) || 'custom';
     const name = hash ? `${base}.${contentHash(bytes)}${ext}` : `${base}${ext}`;
-    const claim = claimAsset(`_assets/${name}`, bytes, trimmed, claimed);
+    const claim = assetNames.claimAssetPath(`_assets/${name}`, bytes, trimmed, claimed);
     if (claim.duplicate) continue;
     const servedPath = claim.path;
-    if (claim.collidedWith !== undefined) {
+    if (claim.collision) {
       warn(
-        `clean-jsdoc-theme: ${label} '${trimmed}' and '${claim.collidedWith}' both map to ` +
-          `'_assets/${name}'; writing '${trimmed}' as '${servedPath}'. ` +
-          'Rename one of them, or leave hashCustomAssets on.'
+        `clean-jsdoc-theme: ${assetNames.assetCollisionMessage(label, trimmed, `_assets/${name}`, claim)}`
       );
     }
     files.push({ path: servedPath, contents: bytes });
@@ -692,7 +694,8 @@ export async function resolveCustomAssets(
   files: OutputFile[];
 }> {
   const hash = opts.hashCustomAssets !== false; // content-hashed by default
-  const { claimAssetPath } = await loadDwar();
+  const { claimAssetPath, assetCollisionMessage } = await loadDwar();
+  const assetNames: AssetNames = { claimAssetPath, assetCollisionMessage };
   const [cssAssets, jsAssets] = await Promise.all([
     copyCustomFiles(
       opts.customCssFile,
@@ -701,7 +704,7 @@ export async function resolveCustomAssets(
       'customCssFile',
       '`@import url(…)` it from `customCss`',
       hrefForServed,
-      claimAssetPath,
+      assetNames,
       warn
     ),
     copyCustomFiles(
@@ -711,7 +714,7 @@ export async function resolveCustomAssets(
       'customJsFile',
       'load it from `customJs` (e.g. append a `<script src>`)',
       hrefForServed,
-      claimAssetPath,
+      assetNames,
       warn
     ),
   ]);

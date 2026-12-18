@@ -842,6 +842,7 @@ export async function render(manifest: SiteManifest, opts: RenderOptions): Promi
 export { resolveShikiLangs, type ShikiLangOptions, type ShikiLangsIo } from './shiki-langs';
 export {
   claimAssetPath,
+  assetCollisionMessage,
   type AssetClaim,
   type ClaimedAsset,
   type ClaimedAssets,

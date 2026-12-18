@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve as resolvePath } from 'node:path';
 import {
+  assetCollisionMessage,
   claimAssetPath,
   resolveShikiLangs as resolveDwarShikiLangs,
   type ClaimedAssets,
@@ -80,8 +81,9 @@ function contentHash(bytes: Uint8Array): string {
 /**
  * Copy custom CSS/JS file(s) (a path or array, relative to the working dir) to
  * served `_assets` files and return their hrefs, in order. Each file is copied
- * as-is; the same file is emitted once, and a different file that would get a
- * taken served name is renamed `<base>-<n><ext>` with a warning (#418). A
+ * as-is; bytes already written under the same name are emitted once, and a
+ * different file that would get a taken served name (compared
+ * case-insensitively) is renamed `<base>-<n><ext>` with a warning (#418). A
  * non-string entry (v4's `{ href, integrity }` CDN objects) or a remote URL is
  * skipped with a warning naming `remoteAlternative`; an unreadable file is
  * skipped with a warning.
@@ -134,11 +136,9 @@ async function copyCustomFiles(
     const claim = claimAssetPath(`_assets/${name}`, bytes, trimmed, claimed);
     if (claim.duplicate) continue;
     const servedPath = claim.path;
-    if (claim.collidedWith !== undefined) {
+    if (claim.collision) {
       logger.warn(
-        `[clean-jsdoc-theme] ${label} '${trimmed}' and '${claim.collidedWith}' both map to ` +
-          `'_assets/${name}'; writing '${trimmed}' as '${servedPath}'. ` +
-          'Rename one of them, or leave hashCustomAssets on.'
+        `[clean-jsdoc-theme] ${assetCollisionMessage(label, trimmed, `_assets/${name}`, claim)}`
       );
     }
     // The OutputFile path stays relative; only the served href gets the base.

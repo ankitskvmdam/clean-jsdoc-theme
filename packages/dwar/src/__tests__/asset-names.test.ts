@@ -21,18 +21,18 @@ describe('claimAssetPath (#418)', () => {
     });
   });
 
-  it('suffixes different bytes deterministically and names the first claimant', () => {
+  it('suffixes different bytes deterministically and names the file that holds the path', () => {
     const claimed: ClaimedAssets = new Map();
     claimAssetPath('_assets/extra.css', bytes('a'), 'css/extra.css', claimed);
     expect(claimAssetPath('_assets/extra.css', bytes('b'), 'other/extra.css', claimed)).toEqual({
       path: '_assets/extra-1.css',
       duplicate: false,
-      collidedWith: 'css/extra.css',
+      collision: { source: 'css/extra.css', path: '_assets/extra.css' },
     });
     expect(claimAssetPath('_assets/extra.css', bytes('c'), 'third/extra.css', claimed)).toEqual({
       path: '_assets/extra-2.css',
       duplicate: false,
-      collidedWith: 'css/extra.css',
+      collision: { source: 'css/extra.css', path: '_assets/extra.css' },
     });
     // The renamed file listed again is still a duplicate, not a third copy.
     expect(claimAssetPath('_assets/extra.css', bytes('b'), 'other/extra.css', claimed)).toEqual({
@@ -47,6 +47,36 @@ describe('claimAssetPath (#418)', () => {
     claimAssetPath('_assets/extra.css', bytes('a'), 'css/extra.css', claimed);
     expect(claimAssetPath('_assets/extra.css', bytes('b'), 'other/extra.css', claimed).path).toBe(
       '_assets/extra-2.css'
+    );
+  });
+
+  it('says when the path is held by a file that was itself renamed', () => {
+    const claimed: ClaimedAssets = new Map();
+    claimAssetPath('_assets/extra.css', bytes('a'), 'css/extra.css', claimed);
+    claimAssetPath('_assets/extra.css', bytes('b'), 'other/extra.css', claimed); // → extra-1.css
+    expect(claimAssetPath('_assets/extra-1.css', bytes('c'), 'lit/extra-1.css', claimed)).toEqual({
+      path: '_assets/extra-1-1.css',
+      duplicate: false,
+      collision: {
+        source: 'other/extra.css',
+        path: '_assets/extra-1.css',
+        renamedFrom: '_assets/extra.css',
+      },
+    });
+  });
+
+  it('treats names that differ only in case as the same path, keeping the original case', () => {
+    const claimed: ClaimedAssets = new Map();
+    claimAssetPath('_assets/extra.css', bytes('a'), 'css/extra.css', claimed);
+    expect(claimAssetPath('_assets/Extra.css', bytes('b'), 'other/Extra.css', claimed)).toEqual({
+      path: '_assets/Extra-1.css',
+      duplicate: false,
+      collision: { source: 'css/extra.css', path: '_assets/extra.css' },
+    });
+    // A suffixed candidate is case-folded too.
+    claimAssetPath('_assets/EXTRA-2.css', bytes('x'), 'EXTRA-2.css', claimed);
+    expect(claimAssetPath('_assets/extra.css', bytes('c'), 'third/extra.css', claimed).path).toBe(
+      '_assets/extra-3.css'
     );
   });
 
