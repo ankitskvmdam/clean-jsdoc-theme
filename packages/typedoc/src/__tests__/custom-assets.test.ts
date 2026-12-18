@@ -109,6 +109,31 @@ describe('resolveCustomAssets (#352)', () => {
     expect(out.files).toHaveLength(2);
   });
 
+  it('keeps both files when two share a basename without hashing, and warns (#418)', async () => {
+    warnings = [];
+    const other = await mkdtemp(join(tmpdir(), 'cjt-typedoc-custom-other-'));
+    try {
+      await writeFile(join(other, 'site.css'), 'p{}', 'utf8');
+      const out = await resolveCustomAssets(
+        {
+          customCssFile: [join(dir, 'site.css'), join(other, 'site.css')],
+          hashCustomAssets: false,
+        },
+        href,
+        logger
+      );
+      expect(out.theme.customCssLinks).toEqual(['/_assets/site.css', '/_assets/site-1.css']);
+      expect(out.files.map((f) => f.path)).toEqual(['_assets/site.css', '_assets/site-1.css']);
+      expect(Buffer.from(out.files[1]!.contents).toString('utf8')).toBe('p{}');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/^\[clean-jsdoc-theme\] /);
+      expect(warnings[0]).toContain('_assets/site.css');
+      expect(warnings[0]).toContain('_assets/site-1.css');
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  });
+
   it('warns on (and skips) an unreadable file', async () => {
     warnings = [];
     const out = await resolveCustomAssets({ customJsFile: './no/such.js' }, href, logger);

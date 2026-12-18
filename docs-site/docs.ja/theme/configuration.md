@@ -882,7 +882,9 @@ cleanJsdocTheme: { customCssFile: "./extra.css", customJsFile: "./extra.js" }
 ### `hashCustomAssets`
 
 custom-asset の filenames を content-hashed にするかどうかです（cache-busting の
-ため）。安定した、hash なしの名前を保つには `false` を設定してください。
+ため）。安定した、hash なしの名前を保つには `false` を設定してください。hash なしの
+場合、同じ名前の別々のファイル（`css/extra.css`、`other/extra.css`）は両方とも
+残ります。後のファイルは `extra-1.css` として書き出され、build は警告を出します。
 
 **期待される値:** boolean。default は `true`。
 

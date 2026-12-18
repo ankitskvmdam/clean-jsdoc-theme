@@ -389,6 +389,37 @@ describe('resolveCustomAssets', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('keeps both files when two share a basename without hashing, and warns (#418)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cjt-custom-'));
+    try {
+      await mkdir(join(dir, 'css'));
+      await mkdir(join(dir, 'other'));
+      await writeFile(join(dir, 'css', 'extra.css'), 'body{}', 'utf8');
+      await writeFile(join(dir, 'other', 'extra.css'), 'p{}', 'utf8');
+      const warnings: string[] = [];
+      const out = await resolveCustomAssets(
+        {
+          customCssFile: [
+            join(dir, 'css', 'extra.css'),
+            join(dir, 'other', 'extra.css'),
+            join(dir, 'other', 'extra.css'),
+          ],
+          hashCustomAssets: false,
+        },
+        href,
+        (m) => warnings.push(m)
+      );
+      expect(out.theme.customCssLinks).toEqual(['/_assets/extra.css', '/_assets/extra-1.css']);
+      expect(out.files.map((f) => f.path)).toEqual(['_assets/extra.css', '_assets/extra-1.css']);
+      expect(Buffer.from(out.files[1]!.contents).toString('utf8')).toBe('p{}');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('_assets/extra.css');
+      expect(warnings[0]).toContain('_assets/extra-1.css');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('normalizeMeta', () => {

@@ -16,7 +16,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve as resolvePath } from 'node:path';
 import {
+  claimAssetPath,
   resolveShikiLangs as resolveDwarShikiLangs,
+  type ClaimedAssets,
   type OutputFile,
   type ShikiLangOptions,
   type ThemeColors,
@@ -78,9 +80,11 @@ function contentHash(bytes: Uint8Array): string {
 /**
  * Copy custom CSS/JS file(s) (a path or array, relative to the working dir) to
  * served `_assets` files and return their hrefs, in order. Each file is copied
- * as-is; an identical served name is emitted once. A non-string entry (v4's
- * `{ href, integrity }` CDN objects) or a remote URL is skipped with a warning
- * naming `remoteAlternative`; an unreadable file is skipped with a warning.
+ * as-is; the same file is emitted once, and a different file that would get a
+ * taken served name is renamed `<base>-<n><ext>` with a warning (#418). A
+ * non-string entry (v4's `{ href, integrity }` CDN objects) or a remote URL is
+ * skipped with a warning naming `remoteAlternative`; an unreadable file is
+ * skipped with a warning.
  */
 async function copyCustomFiles(
   raw: unknown,
@@ -114,7 +118,7 @@ async function copyCustomFiles(
   }
   const links: string[] = [];
   const files: OutputFile[] = [];
-  const seen = new Set<string>();
+  const claimed: ClaimedAssets = new Map();
   for (const trimmed of paths) {
     let bytes: Buffer;
     try {
@@ -125,9 +129,18 @@ async function copyCustomFiles(
     }
     const base = basename(trimmed, extname(trimmed)) || 'custom';
     const name = hash ? `${base}.${contentHash(bytes)}${ext}` : `${base}${ext}`;
-    const servedPath = `_assets/${name}`;
-    if (seen.has(servedPath)) continue;
-    seen.add(servedPath);
+    // Two different files with the same bare name (`hashCustomAssets: false`)
+    // keep both: the later one gets a `-<n>` suffix, with a warning (#418).
+    const claim = claimAssetPath(`_assets/${name}`, bytes, trimmed, claimed);
+    if (claim.duplicate) continue;
+    const servedPath = claim.path;
+    if (claim.collidedWith !== undefined) {
+      logger.warn(
+        `[clean-jsdoc-theme] ${label} '${trimmed}' and '${claim.collidedWith}' both map to ` +
+          `'_assets/${name}'; writing '${trimmed}' as '${servedPath}'. ` +
+          'Rename one of them, or leave hashCustomAssets on.'
+      );
+    }
     // The OutputFile path stays relative; only the served href gets the base.
     files.push({ path: servedPath, contents: bytes });
     links.push(hrefForServed(servedPath));

@@ -840,6 +840,12 @@ export async function render(manifest: SiteManifest, opts: RenderOptions): Promi
 }
 
 export { resolveShikiLangs, type ShikiLangOptions, type ShikiLangsIo } from './shiki-langs';
+export {
+  claimAssetPath,
+  type AssetClaim,
+  type ClaimedAsset,
+  type ClaimedAssets,
+} from './asset-names';
 
 // Re-export boundary types so consumers (e.g. publish.ts) can pull them from
 // dwar alone without also importing from utils.
