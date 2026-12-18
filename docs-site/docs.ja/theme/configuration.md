@@ -248,6 +248,7 @@ cleanJsdocTheme: { siteUrl: "https://example.com", llmsTxt: { api: "index" } }
 > 設定されている場合は `cleanJsdocTheme.siteUrl` が優先され、build が warn します。
 
 section は sidebar の group に対応し、source-file viewer pages は列挙されません。
+render に失敗した page は warning 付きで skip され、sitemap と同様に両方の file から除外されます。
 localized build では locale ごとに、その locale の URL を持つ `llms.txt` が出力されます。
 
 ### `favicon`

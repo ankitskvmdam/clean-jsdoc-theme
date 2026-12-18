@@ -245,7 +245,8 @@ cleanJsdocTheme: { siteUrl: "https://example.com", llmsTxt: { api: "index" } }
 > दोनों सेट होने पर `cleanJsdocTheme.siteUrl` जीतता है और build warn करता है।
 
 Sections आपके sidebar groups के अनुरूप होते हैं, और source-file viewer pages कभी
-list नहीं होते। localized build में हर locale को उसकी अपनी URLs वाली `llms.txt`
+list नहीं होते। जो page render नहीं हो पाता, वह warning के साथ skip होता है और
+sitemap की तरह दोनों files से भी बाहर रहता है। localized build में हर locale को उसकी अपनी URLs वाली `llms.txt`
 मिलती है।
 
 ### `favicon`

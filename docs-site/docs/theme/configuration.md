@@ -243,7 +243,8 @@ cleanJsdocTheme: { siteUrl: "https://example.com", llmsTxt: { api: "index" } }
 > `cleanJsdocTheme.siteUrl` wins and the build warns.
 
 The sections mirror your sidebar groups, and source-file viewer pages are never
-listed. In a localized build each locale gets its own `llms.txt` carrying that
+listed. A page that fails to render is skipped with a warning and left out of
+both files, as it is from the sitemap. In a localized build each locale gets its own `llms.txt` carrying that
 locale's URLs.
 
 ### `favicon`
