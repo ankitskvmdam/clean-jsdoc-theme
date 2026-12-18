@@ -366,3 +366,72 @@ describe('render() — llms.txt emission', () => {
     );
   });
 });
+
+describe('render() — pages that failed to render (#417)', () => {
+  // An angle-bracket autolink is MDX-hostile, so a page with this body always
+  // fails to compile (see the #401 describe in render.test.ts).
+  const BAD_BODY = '# Broken\n\nSee <https://example.com> for more.\n';
+
+  const file = (result: { files: OutputFile[] }, path: string): string => {
+    const found = result.files.find((f) => f.path === path);
+    expect(found, `${path} emitted`).toBeDefined();
+    return asString(found!);
+  };
+
+  it('leaves a failed page out of llms.txt, llms-full.txt and sitemap.xml', async () => {
+    const manifest = manifestWithApi();
+    manifest.pages.push({
+      slug: 'guide/broken',
+      frontmatter: { title: 'Broken Guide', kind: 'guide', description: 'Never renders.' },
+      body: BAD_BODY,
+      headings: [],
+    });
+    manifest.nav.push({ label: 'Broken Guide', slug: 'guide/broken', group: 'Guide' });
+
+    const result = await render(manifest, {
+      theme: minimalTheme,
+      siteUrl: 'https://x.com',
+      llmsTxt: FULL,
+    });
+
+    // The page really failed and was skipped from the HTML site.
+    expect(result.errors?.map((e) => e.slug)).toEqual(['guide/broken']);
+    expect(result.files.some((f) => f.path === 'guide/broken/index.html')).toBe(false);
+
+    const llms = file(result, 'llms.txt');
+    const full = file(result, 'llms-full.txt');
+    const sitemap = file(result, 'sitemap.xml');
+
+    expect(llms).not.toContain('guide/broken');
+    expect(llms).not.toContain('Broken Guide');
+    expect(full).not.toContain('guide/broken');
+    expect(full).not.toContain('Broken Guide');
+    expect(sitemap).not.toContain('guide/broken');
+
+    // The pages that rendered are all still there.
+    expect(llms).toContain('[Introduction](https://x.com/guide/intro/index.md)');
+    expect(llms).toContain('[Widget](https://x.com/Widget/index.md)');
+    expect(full).toContain('Source: https://x.com/guide/intro/');
+    expect(full).toContain('Source: https://x.com/Widget/');
+    expect(sitemap).toContain('<loc>https://x.com/guide/intro/</loc>');
+    expect(sitemap).toContain('<loc>https://x.com/Widget/</loc>');
+  });
+
+  it('leaves a failed home page body out of llms-full.txt', async () => {
+    const manifest = manifestWithApi();
+    manifest.pages[0].body = BAD_BODY;
+
+    const result = await render(manifest, {
+      theme: minimalTheme,
+      siteUrl: 'https://x.com',
+      llmsTxt: FULL,
+    });
+
+    expect(result.errors?.map((e) => e.slug)).toEqual(['']);
+    const full = file(result, 'llms-full.txt');
+    expect(full).not.toContain('# Home');
+    expect(full).not.toContain('example.com');
+    expect(full).toContain('Source: https://x.com/guide/intro/');
+    expect(file(result, 'sitemap.xml')).not.toContain('<loc>https://x.com/</loc>');
+  });
+});

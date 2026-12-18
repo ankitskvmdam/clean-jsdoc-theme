@@ -235,7 +235,8 @@ cleanJsdocTheme: { siteUrl: "https://example.com", llmsTxt: { api: "index" } }
 > 配合 [`strict`](#strict) 则直接失败。TypeDoc 用户也可以改为设置 TypeDoc 自带的
 > `hostedBaseUrl`；两者都设置时以 `cleanJsdocTheme.siteUrl` 为准，并给出警告。
 
-各 section 与你的 sidebar 分组一致，source-file 查看页永远不会被列出。在本地化
+各 section 与你的 sidebar 分组一致，source-file 查看页永远不会被列出。渲染失败的页面
+会带 warning 被跳过，并像 sitemap 一样不出现在这两个文件中。在本地化
 构建中，每个 locale 都会得到带该 locale URL 的 `llms.txt`。
 
 ### `favicon`
