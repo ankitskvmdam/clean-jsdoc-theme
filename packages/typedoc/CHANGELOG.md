@@ -1,5 +1,43 @@
 # @clean-jsdoc-theme/typedoc
 
+## 5.5.1
+
+### Patch Changes
+
+- 4b67aca: Build robustness fixes (#418).
+  - JSDoc: a build failure now exits with code 1 even when JSDoc's logger can't be
+    loaded. Before, it surfaced as "Unhandled rejection" and JSDoc exited 0.
+  - With `hashCustomAssets: false`, custom CSS/JS files that share a name (also
+    when the names differ only in case) are all kept: later ones are written as
+    `<name>-1.css`, `<name>-2.css`, … in option order, and the build warns.
+    Identical copies are still written once. Applies to both JSDoc and TypeDoc.
+  - Island bundling restarts esbuild and retries once when its service has died,
+    so long-lived processes such as `typedoc --watch` recover without a restart.
+
+- 46c2272: Leave pages that failed to render out of `llms.txt` and `llms-full.txt` (#417).
+
+  A page skipped from the HTML site with a render warning was still listed in
+  both files, with a link to a `.md` file that was never written. Both files are
+  now built from the pages that rendered, matching the sitemap and search index.
+
+- b46fe47: Search excerpts keep the text of code-labelled links (#408).
+
+  `{@linkcode X}` and unresolved `{@link X}` targets were dropped from search
+  excerpts, leaving gaps such as "Takes its budget from ; see also for…". A code
+  span that is a link's whole label or looks like a JSDoc name path is now kept.
+  The "Extends:" line no longer shows as `Extends:& x20;` in excerpts and search
+  text.
+
+- Updated dependencies [4b67aca]
+- Updated dependencies [8f16ced]
+- Updated dependencies [d423839]
+- Updated dependencies [d58e54c]
+- Updated dependencies [46c2272]
+- Updated dependencies [b46fe47]
+  - @clean-jsdoc-theme/dwar@5.5.1
+  - @clean-jsdoc-theme/setu@5.5.1
+  - @clean-jsdoc-theme/utils@5.5.1
+
 ## 5.5.0
 
 ### Minor Changes
