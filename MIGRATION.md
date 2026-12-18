@@ -22,10 +22,14 @@ companion (`migration-map.json` at the repo root, plus the fenced JSON block in
   rename to the four `custom*` options. `static_dir` has no equivalent (use
   JSDoc's own static-file config); Tailwind is still compiled at the theme's
   build time so `render()` stays pure.
-- **Most v4 options are gone; v5 has a new, smaller surface.** Only `base_url`
-  (→ `basePath`), `sections` (→ `sectionOrder`), `title` (→ `siteName`), and
-  `menu` (reshaped) carry over. Everything else was removed or replaced by new
-  v5 features (`docs`, `fonts`, `copyPage`, `aiPrompt`, …).
+- **Many v4 options are gone; v5 has a new, smaller surface.** These carry
+  over, most of them renamed or reshaped: `base_url` (→ `basePath`), `sections`
+  (→ `sectionOrder`), `title` (→ `siteName`), `menu`, `favicon`, `meta`,
+  `footer`, `codepen` (→ `playground`), `shouldRemoveScrollbarStyle`
+  (→ `scrollbar`), and the six CSS/JS options (→ `customCss` / `customCssFile`
+  / `customJs` / `customJsFile`). Everything else was removed or replaced by
+  new v5 features (`docs`, `fonts`, `copyPage`, `aiPrompt`, …). See
+  [§4](#4-option-mapping-table) for each one.
 - **To stay on v4:** pin `"clean-jsdoc-theme": "^4"` — see [§10](#10-staying-on-v4).
 
 ## 2. Compatibility matrix
