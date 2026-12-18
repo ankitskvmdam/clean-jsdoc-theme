@@ -233,14 +233,21 @@ function splitContainers(
   format: ProseFormat
 ): { segments: Segment[]; nested?: NestedContainers } {
   const segments: Segment[] = [];
-  const masked = maskComments(raw, format);
+  let masked = maskComments(raw, format);
   const opener = new RegExp(CONTAINER_OPEN.source, 'gi');
   let pos = 0;
   // Plain text not yet pushed: source runs plus nested containers with their
   // tags renamed (see {@link renameNested}).
   let plain = '';
-  let ranges: TextRange[] | undefined;
+  let ranges: TextRange[] = [];
   let nested: NestedContainers | undefined;
+  if (CONTAINER_OPEN.test(masked)) {
+    // Code blocks inside a list item or blockquote are blanked too, so a
+    // container shown there as an example is never found or renamed.
+    const nesting = nestingRanges(raw, format);
+    ranges = nesting.ranges;
+    masked = blankRanges(masked, nesting.code);
+  }
   for (;;) {
     opener.lastIndex = pos;
     const open = opener.exec(masked);
@@ -253,11 +260,12 @@ function splitContainers(
       if (plain.length > 0) segments.push({ kind: 'plain', raw: plain });
       break;
     }
-    ranges ??= nestingRanges(raw, format);
-    if (rangeContaining(ranges, open.index) && !atLineStart(raw, open.index, format)) {
+    const range = rangeContaining(ranges, open.index);
+    if (range && close.end <= range.end && !atLineStart(raw, open.index, format)) {
       // Inside a list item or blockquote: keep it in place (#416). Cutting the
       // source here would end the list or quote early. A Markdown tag at
-      // column 0 is only a lazy continuation line, so it splits as before.
+      // column 0 is only a lazy continuation line, and a container whose close
+      // lies past the list or quote spans it, so those split as before.
       nested ??= newNestedContainers(raw);
       plain +=
         raw.slice(pos, open.index) + renameNested(raw, masked, open.index, close.end, nested);
@@ -333,18 +341,32 @@ const NESTING_ELEMENTS = new Set(['li', 'blockquote']);
  * Markdown: the root-level lists, blockquotes (alerts included) and footnote
  * definitions. HTML: the outermost `<li>`/`<blockquote>` elements.
  */
-function nestingRanges(raw: string, format: ProseFormat): TextRange[] {
+function nestingRanges(
+  raw: string,
+  format: ProseFormat
+): { ranges: TextRange[]; code: TextRange[] } {
   const ranges: TextRange[] = [];
-  const push = (pos: { start: { offset?: number }; end: { offset?: number } } | undefined) => {
+  const code: TextRange[] = [];
+  type Pos = { start: { offset?: number }; end: { offset?: number } } | undefined;
+  const push = (pos: Pos, into: TextRange[] = ranges) => {
     if (pos?.start.offset !== undefined && pos.end.offset !== undefined) {
-      ranges.push({ start: pos.start.offset, end: pos.end.offset });
+      into.push({ start: pos.start.offset, end: pos.end.offset });
     }
   };
   if (format === 'markdown') {
+    // Fenced and indented code at any depth inside a nesting block.
+    const visitCode = (nodes: readonly RootContent[]): void => {
+      for (const node of nodes) {
+        if (node.type === 'code') push(node.position, code);
+        else if ('children' in node) visitCode(node.children as RootContent[]);
+      }
+    };
     for (const node of parseMarkdown(raw).children) {
-      if (NESTING_BLOCKS.has(node.type)) push(node.position);
+      if (!NESTING_BLOCKS.has(node.type)) continue;
+      push(node.position);
+      visitCode([node]);
     }
-    return ranges;
+    return { ranges, code };
   }
   type HastNode = {
     type: string;
@@ -358,8 +380,20 @@ function nestingRanges(raw: string, format: ProseFormat): TextRange[] {
       else if (node.children) visit(node.children);
     }
   };
+  // HTML code is entity-escaped, so it holds no tags to skip.
   visit((fromHtml(raw, { fragment: true }) as HastNode).children ?? []);
-  return ranges;
+  return { ranges, code };
+}
+
+/** `text` with each range blanked (same length, line breaks kept). */
+function blankRanges(text: string, ranges: readonly TextRange[]): string {
+  let out = '';
+  let pos = 0;
+  for (const r of ranges) {
+    out += text.slice(pos, r.start) + text.slice(r.start, r.end).replace(/[^\n]/g, ' ');
+    pos = r.end;
+  }
+  return out + text.slice(pos);
 }
 
 /** Whether a Markdown tag at `pos` starts its line (column 0). */

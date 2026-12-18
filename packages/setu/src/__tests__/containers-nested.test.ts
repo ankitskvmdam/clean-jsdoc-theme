@@ -191,3 +191,74 @@ describe('nested containers — HTML prose (JSDoc descriptions) (#416)', () => {
     expect(blocks).toHaveLength(1);
   });
 });
+
+describe.each(Object.keys(CONTAINERS) as (keyof typeof CONTAINERS)[])(
+  'a <%s> example shown in a code block inside a list item or blockquote (#416 review)',
+  (key) => {
+    const body = CONTAINERS[key].md;
+    const source = body.join('\n');
+    const codeValues = (nodes: readonly RootContent[]): string[] => {
+      const out: string[] = [];
+      const visit = (list: readonly unknown[]): void => {
+        for (const n of list) {
+          if ((n as { type?: string }).type === 'code') out.push((n as { value: string }).value);
+          const kids = (n as { children?: unknown[] }).children;
+          if (Array.isArray(kids)) visit(kids);
+        }
+      };
+      visit(nodes);
+      return out;
+    };
+
+    it('keeps a fenced example in a list item verbatim', () => {
+      const md = `- one\n\n${indent(['````md', ...body, '````'], '  ')}\n\n- two`;
+      const blocks = markdownToMdastBlocks(md);
+      expect(blocks).toHaveLength(1);
+      expect((blocks[0] as List).children).toHaveLength(2);
+      expect(codeValues(blocks)).toContain(source);
+      expect(findAll(blocks, CONTAINERS[key].jsx)).toHaveLength(0);
+      expect(JSON.stringify(blocks)).not.toContain('setu-c');
+    });
+
+    it('keeps a fenced example in a blockquote verbatim', () => {
+      const md = `> before\n>\n${indent(['````md', ...body, '````'], '> ')}\n>\n> after`;
+      const blocks = markdownToMdastBlocks(md);
+      expect(blocks).toHaveLength(1);
+      expect(codeValues(blocks)).toContain(source);
+      expect(JSON.stringify(blocks)).not.toContain('setu-c');
+    });
+
+    it('keeps an indented example in a list item verbatim', () => {
+      const md = `- one\n\n${indent(body, '      ')}\n\n- two`;
+      const blocks = markdownToMdastBlocks(md);
+      expect(codeValues(blocks)).toContain(source);
+      expect(JSON.stringify(blocks)).not.toContain('setu-c');
+    });
+  }
+);
+
+describe('a nested container whose example fence shows container tags (#416 review)', () => {
+  it('lowers the outer container and keeps the inner example verbatim', () => {
+    const md =
+      '- one\n\n  <steps>\n  <step label="A">\n\n  ````md\n  <tabs>\n  </tabs>\n  ````\n\n  </step>\n  </steps>\n\n- two';
+    const blocks = markdownToMdastBlocks(md);
+    expect(blocks).toHaveLength(1);
+    const [s] = findAll(blocks, 'Steps');
+    expect(s).toBeDefined();
+    expect(JSON.stringify(s)).toContain(JSON.stringify('<tabs>\n</tabs>').slice(1, -1));
+    expect(JSON.stringify(blocks)).not.toContain('setu-c');
+  });
+});
+
+describe('a container opened in a list item but closed after the list (#416 review)', () => {
+  it('falls back to the top-level split and drops nothing', () => {
+    const md = '- one\n  <steps>\n  <step label="A">\n\n  Do A.\n\n  </step>\n\npara\n\n</steps>';
+    const blocks = markdownToMdastBlocks(md);
+    // As on master: the container splits out as a top-level <Steps>.
+    expect(findAll(blocks, 'Steps')).toHaveLength(1);
+    const before = JSON.stringify(blocks);
+    expect(before).not.toContain('setu-c');
+    expect(before).toContain('Do A.');
+    expect(before).toContain('para');
+  });
+});
