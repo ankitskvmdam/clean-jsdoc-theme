@@ -140,6 +140,9 @@ rewrites BEFORE the MDX-hostile HTML round-trip strips it: GitHub-style alert
 blockquotes (`> [!TIP]`, `> [!WARNING]`, … → callouts) and `<steps>`/`<tabs>`
 container tags with `<step label>`/`<tab label>` items (→ the `<Steps>`/`<Tabs>`
 JSX, inner content re-parsed recursively so nesting + callouts inside work).
+A container inside a list item or blockquote is not split out: its tags are
+renamed in place and lowered by `toMdast` handlers, so the list or quote stays
+whole (#416).
 **API coverage.** The five container kinds — class, interface, mixin, module,
 namespace — render through one kind-parametric path (`getContainerView` →
 `containerViewToMdast`): class keeps its constructor special case, and

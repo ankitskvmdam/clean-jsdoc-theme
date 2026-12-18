@@ -18,6 +18,7 @@ import {
   htmlCommentRanges,
   htmlCommentRangesInHtml,
   maskHtmlComments,
+  rangeContaining,
   replaceHtmlComments,
   type TextRange,
 } from '@clean-jsdoc-theme/utils';
@@ -222,12 +223,31 @@ function parseItems(inner: string, masked: string, itemName: string): ContainerI
  * Scans a comment-blanked copy of `raw` (see {@link maskComments}) so a
  * container, item or close tag inside a comment is never seen, and slices
  * every segment from `raw` by offset.
+ *
+ * A container inside a list item or blockquote is not split out (#416): it
+ * stays in its plain run with its tags renamed, and the returned `nested`
+ * holds what {@link nestedHandlers} needs to lower it in place.
  */
-function splitContainers(raw: string, format: ProseFormat): Segment[] {
+function splitContainers(
+  raw: string,
+  format: ProseFormat
+): { segments: Segment[]; nested?: NestedContainers } {
   const segments: Segment[] = [];
-  const masked = maskComments(raw, format);
+  let masked = maskComments(raw, format);
   const opener = new RegExp(CONTAINER_OPEN.source, 'gi');
   let pos = 0;
+  // Plain text not yet pushed: source runs plus nested containers with their
+  // tags renamed (see {@link renameNested}).
+  let plain = '';
+  let ranges: TextRange[] = [];
+  let nested: NestedContainers | undefined;
+  if (CONTAINER_OPEN.test(masked)) {
+    // Code blocks inside a list item or blockquote are blanked too, so a
+    // container shown there as an example is never found or renamed.
+    const nesting = nestingRanges(raw, format);
+    ranges = nesting.ranges;
+    masked = blankRanges(masked, nesting.code);
+  }
   for (;;) {
     opener.lastIndex = pos;
     const open = opener.exec(masked);
@@ -236,11 +256,26 @@ function splitContainers(raw: string, format: ProseFormat): Segment[] {
     if (!open || !close) {
       // No further container, or one with no matching close — the remainder
       // is plain so nothing is dropped.
-      if (pos < raw.length) segments.push({ kind: 'plain', raw: raw.slice(pos) });
+      plain += raw.slice(pos);
+      if (plain.length > 0) segments.push({ kind: 'plain', raw: plain });
       break;
     }
+    const range = rangeContaining(ranges, open.index);
+    if (range && close.end <= range.end && !atLineStart(raw, open.index, format)) {
+      // Inside a list item or blockquote: keep it in place (#416). Cutting the
+      // source here would end the list or quote early. A Markdown tag at
+      // column 0 is only a lazy continuation line, and a container whose close
+      // lies past the list or quote spans it, so those split as before.
+      nested ??= newNestedContainers(raw);
+      plain +=
+        raw.slice(pos, open.index) + renameNested(raw, masked, open.index, close.end, nested);
+      pos = close.end;
+      continue;
+    }
     const name = open[1].toLowerCase() as 'steps' | 'tabs' | 'playground';
-    if (open.index > pos) segments.push({ kind: 'plain', raw: raw.slice(pos, open.index) });
+    plain += raw.slice(pos, open.index);
+    if (plain.length > 0) segments.push({ kind: 'plain', raw: plain });
+    plain = '';
 
     const openTag = raw.slice(open.index, openEnd);
     const inner = raw.slice(openEnd, close.start);
@@ -265,7 +300,295 @@ function splitContainers(raw: string, format: ProseFormat): Segment[] {
     }
     pos = close.end;
   }
-  return segments;
+  return { segments, nested };
+}
+
+// ── Containers nested in a list item or blockquote (#416) ───────────────────
+
+/**
+ * The `<steps>`/`<tabs>`/`<playground>` containers {@link splitContainers} kept
+ * in place because they sit inside a list item or blockquote. Their tags (and
+ * their `<step>`/`<tab>` items') are renamed to `setu-c<suffix>-<name>` so they
+ * survive the HTML round-trip as elements {@link nestedHandlers} can find; an
+ * open tag carries `data-i`, the index of its original text in `openTags` (the
+ * attributes are the config). For Markdown, a run of text that a raw HTML
+ * block swallowed (a container written without blank lines) is stored in
+ * `markdown` and stands as a `setu-c<suffix>-md` element (see
+ * {@link extractNestedMarkdown}). `suffix` is grown until the source does not
+ * contain the prefix, so raw HTML in the page can't pose as a container.
+ */
+interface NestedContainers {
+  prefix: string;
+  openTags: string[];
+  markdown: string[];
+}
+
+function newNestedContainers(raw: string): NestedContainers {
+  const lower = raw.toLowerCase();
+  let suffix = '';
+  for (let n = 1; lower.includes(`setu-c${suffix}-`); n++) suffix = String(n);
+  return { prefix: `setu-c${suffix}-`, openTags: [], markdown: [] };
+}
+
+/** Root-level block types whose content is nested (#416). */
+const NESTING_BLOCKS = new Set(['list', 'blockquote', 'footnoteDefinition']);
+/** HTML elements whose content is nested (#416). */
+const NESTING_ELEMENTS = new Set(['li', 'blockquote']);
+
+/**
+ * The sorted, disjoint source ranges of `raw` that lie inside a list item or a
+ * blockquote: a container opened there is kept in place rather than split out.
+ * Markdown: the root-level lists, blockquotes (alerts included) and footnote
+ * definitions. HTML: the outermost `<li>`/`<blockquote>` elements.
+ */
+function nestingRanges(
+  raw: string,
+  format: ProseFormat
+): { ranges: TextRange[]; code: TextRange[] } {
+  const ranges: TextRange[] = [];
+  const code: TextRange[] = [];
+  type Pos = { start: { offset?: number }; end: { offset?: number } } | undefined;
+  const push = (pos: Pos, into: TextRange[] = ranges) => {
+    if (pos?.start.offset !== undefined && pos.end.offset !== undefined) {
+      into.push({ start: pos.start.offset, end: pos.end.offset });
+    }
+  };
+  if (format === 'markdown') {
+    // Fenced and indented code at any depth inside a nesting block.
+    const visitCode = (nodes: readonly RootContent[]): void => {
+      for (const node of nodes) {
+        if (node.type === 'code') push(node.position, code);
+        else if ('children' in node) visitCode(node.children as RootContent[]);
+      }
+    };
+    for (const node of parseMarkdown(raw).children) {
+      if (!NESTING_BLOCKS.has(node.type)) continue;
+      push(node.position);
+      visitCode([node]);
+    }
+    return { ranges, code };
+  }
+  type HastNode = {
+    type: string;
+    tagName?: string;
+    children?: HastNode[];
+    position?: { start: { offset?: number }; end: { offset?: number } };
+  };
+  const visit = (nodes: readonly HastNode[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'element' && NESTING_ELEMENTS.has(node.tagName ?? '')) push(node.position);
+      else if (node.children) visit(node.children);
+    }
+  };
+  // HTML code is entity-escaped, so it holds no tags to skip.
+  visit((fromHtml(raw, { fragment: true }) as HastNode).children ?? []);
+  return { ranges, code };
+}
+
+/** `text` with each range blanked (same length, line breaks kept). */
+function blankRanges(text: string, ranges: readonly TextRange[]): string {
+  let out = '';
+  let pos = 0;
+  for (const r of ranges) {
+    out += text.slice(pos, r.start) + text.slice(r.start, r.end).replace(/[^\n]/g, ' ');
+    pos = r.end;
+  }
+  return out + text.slice(pos);
+}
+
+/** Whether a Markdown tag at `pos` starts its line (column 0). */
+function atLineStart(raw: string, pos: number, format: ProseFormat): boolean {
+  return format === 'markdown' && (pos === 0 || raw[pos - 1] === '\n');
+}
+
+/** Any container or item tag, open or close. */
+const NESTED_TAG = /<(\/?)(steps|step|tabs|tab|playground)(\s[^>]*)?>/gi;
+
+/**
+ * `raw[start, end)` — a nested container — with every container and item tag
+ * in it renamed for {@link nestedHandlers}. Tags are found in `masked` (so a
+ * commented-out one is left alone); each open tag's text is kept in `nested`.
+ */
+function renameNested(
+  raw: string,
+  masked: string,
+  start: number,
+  end: number,
+  nested: NestedContainers
+): string {
+  let out = '';
+  let pos = start;
+  const tag = new RegExp(NESTED_TAG.source, 'gi');
+  tag.lastIndex = start;
+  let match: RegExpExecArray | null;
+  while ((match = tag.exec(masked)) !== null && match.index < end) {
+    const name = `${nested.prefix}${match[2].toLowerCase()}`;
+    out += raw.slice(pos, match.index);
+    if (match[1] === '/') {
+      out += `</${name}>`;
+    } else {
+      out += `<${name} data-i="${nested.openTags.length}">`;
+      nested.openTags.push(raw.slice(match.index, tag.lastIndex));
+    }
+    pos = tag.lastIndex;
+  }
+  return out + raw.slice(pos, end);
+}
+
+/**
+ * In a parsed Markdown tree, find the raw HTML nodes that hold a renamed
+ * container tag and replace each run of text inside a container (after an open
+ * tag or before a close tag) with a `setu-c…-md` placeholder, its source kept in
+ * `nested.markdown`. A container written without blank lines is one raw HTML
+ * block to CommonMark, so its Markdown (a fence, `**bold**`) would otherwise
+ * stay text; at top level the splitter re-parses the same text as Markdown.
+ * The HTML block's value has the list indentation and `>` markers already
+ * stripped, so the text re-parses as written.
+ */
+function extractNestedMarkdown(tree: Root, nested: NestedContainers): void {
+  const tag = new RegExp(`</?${nested.prefix}[a-z]+(?:\\s[^>]*)?>`, 'g');
+  const visit = (nodes: readonly RootContent[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'html' && node.value.includes(nested.prefix)) {
+        const tags = [...node.value.matchAll(tag)];
+        let out = '';
+        let pos = 0;
+        tags.forEach((m, i) => {
+          out += placeholder(node.value.slice(pos, m.index), tags[i - 1], m);
+          out += m[0];
+          pos = m.index + m[0].length;
+        });
+        node.value = out + placeholder(node.value.slice(pos), tags[tags.length - 1], undefined);
+      } else if ('children' in node) {
+        visit(node.children as RootContent[]);
+      }
+    }
+  };
+  const placeholder = (
+    text: string,
+    before: RegExpMatchArray | undefined,
+    after: RegExpMatchArray | undefined
+  ): string => {
+    const inside = (before && !before[0].startsWith('</')) || (after && after[0].startsWith('</'));
+    if (!inside || text.trim() === '') return text;
+    const name = `${nested.prefix}md`;
+    nested.markdown.push(text);
+    return `<${name} data-i="${nested.markdown.length - 1}"></${name}>`;
+  };
+  visit(tree.children);
+}
+
+/**
+ * `toMdast` handlers for the containers {@link renameNested} renamed: they
+ * build the same `<Steps>`/`<Tabs>`/`<Playground>` nodes as a top-level
+ * container, in place. A container with no items, or a playground with no code,
+ * gives up its content, as an unknown element does.
+ */
+function nestedHandlers(nested: NestedContainers): Record<string, Handle> {
+  const { prefix } = nested;
+  const openTag = (node: Element): string => {
+    const index = node.properties?.dataI;
+    return (typeof index === 'string' && nested.openTags[Number(index)]) || '';
+  };
+  const items = (node: Element, name: string): Element[] =>
+    node.children.filter(
+      (child): child is Element => child.type === 'element' && child.tagName === prefix + name
+    );
+  const blocks = (state: Parameters<Handle>[0], node: Element) =>
+    wrapInlineRuns(liftFromParagraphs(state.toFlow(state.all(node)) as RootContent[])) as (
+      | BlockContent
+      | DefinitionContent
+    )[];
+  const handlers: Record<string, Handle> = {
+    [`${prefix}md`]: (_state, node) => {
+      const index = node.properties?.dataI;
+      const md = typeof index === 'string' ? nested.markdown[Number(index)] : undefined;
+      return md === undefined ? undefined : (markdownBlocksPlain(md, nested) as never);
+    },
+    [`${prefix}steps`]: (state, node) => {
+      const found = items(node, 'step');
+      if (found.length === 0) return state.all(node);
+      return steps(
+        found.map((it) => step(readAttr(openTag(it), 'label') || undefined, blocks(state, it)))
+      ) as never;
+    },
+    [`${prefix}tabs`]: (state, node) => {
+      const found = items(node, 'tab');
+      if (found.length === 0) return state.all(node);
+      const tag = (it: Element) => openTag(it);
+      return tabs(
+        found.map((it) =>
+          tab(
+            readAttr(tag(it), 'label') || undefined,
+            blocks(state, it),
+            readAttr(tag(it), 'value') || undefined
+          )
+        ),
+        readAttr(openTag(node), 'group') || undefined
+      ) as never;
+    },
+    [`${prefix}playground`]: (state, node) => {
+      const inner = blocks(state, node) as RootContent[];
+      const tag = openTag(node);
+      const spec = parsePlaygroundSpec(tag.slice('<playground'.length, -1).trim());
+      const opts = resolvePlaygroundOpts(spec, KNOWN_PROVIDERS);
+      const idx = inner.findIndex((n) => n.type === 'code');
+      if (opts && idx !== -1) inner[idx] = playground(opts, inner[idx] as Code);
+      return inner as never;
+    },
+  };
+  return handlers;
+}
+
+/** The flow JSX a nested container lowers to. */
+const CONTAINER_JSX = new Set(['Steps', 'Tabs', 'Playground']);
+
+/**
+ * Split a paragraph around a `<Steps>`/`<Tabs>`/`<Playground>` that landed in
+ * it — a container right after an item's text, with no blank line between, is
+ * inline HTML to CommonMark — so the flow element stands in flow content, as a
+ * top-level container does. Applied at any depth.
+ */
+function liftFromParagraphs(nodes: RootContent[]): RootContent[] {
+  const out: RootContent[] = [];
+  for (const node of nodes) {
+    const parent = node as MaybeParent;
+    if (Array.isArray(parent.children)) parent.children = liftFromParagraphs(parent.children);
+    if (node.type !== 'paragraph' || !node.children.some(isContainerJsx)) {
+      out.push(node);
+      continue;
+    }
+    let run: PhrasingContent[] = [];
+    const flush = (): void => {
+      const kept = trimRun(run);
+      if (kept.length > 0) out.push({ type: 'paragraph', children: kept });
+      run = [];
+    };
+    for (const child of node.children as RootContent[]) {
+      if (isContainerJsx(child)) {
+        flush();
+        out.push(child);
+      } else {
+        run.push(child as PhrasingContent);
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
+function isContainerJsx(node: unknown): boolean {
+  const n = node as { type?: string; name?: string };
+  return n.type === 'mdxJsxFlowElement' && CONTAINER_JSX.has(n.name ?? '');
+}
+
+/** `run` without the whitespace at its two ends (and with no blank text left). */
+function trimRun(run: PhrasingContent[]): PhrasingContent[] {
+  const first = run[0];
+  if (first?.type === 'text') first.value = first.value.replace(/^\s+/, '');
+  const last = run[run.length - 1];
+  if (last?.type === 'text') last.value = last.value.replace(/\s+$/, '');
+  return run.filter((n) => n.type !== 'text' || n.value !== '');
 }
 
 /**
@@ -279,7 +602,7 @@ function splitContainers(raw: string, format: ProseFormat): Segment[] {
 function expandContainers(
   raw: string,
   format: ProseFormat,
-  plainFn: (s: string) => RootContent[],
+  plainFn: (s: string, nested?: NestedContainers) => RootContent[],
   recurseFn: (s: string) => RootContent[]
 ): RootContent[] {
   const out: RootContent[] = [];
@@ -289,9 +612,10 @@ function expandContainers(
   // the builders' `(BlockContent | DefinitionContent)[]` is sound.
   const asBlocks = (nodes: RootContent[]): (BlockContent | DefinitionContent)[] =>
     nodes as (BlockContent | DefinitionContent)[];
-  for (const seg of splitContainers(raw, format)) {
+  const { segments, nested } = splitContainers(raw, format);
+  for (const seg of segments) {
     if (seg.kind === 'plain') {
-      out.push(...plainFn(seg.raw));
+      out.push(...plainFn(seg.raw, nested));
     } else if (seg.kind === 'playground') {
       // Re-parse the inner content (so a fenced code block lowers to a `code`
       // node) and wrap the FIRST code node in a `<Playground>`. Prose bare configs
@@ -412,7 +736,7 @@ function htmlBlocksPlain(html: string, handlers: Record<string, Handle> = HANDLE
   // content nested inside steps/tabs, since the container recursion routes item
   // content back through the public functions whose plain segments reach this
   // transform.
-  return promoteCallouts(wrapInlineRuns(mdast.children));
+  return promoteCallouts(wrapInlineRuns(liftFromParagraphs(mdast.children)));
 }
 
 /**
@@ -460,7 +784,13 @@ export function htmlToMdastBlocks(html: string | null | undefined): RootContent[
   if (!html) return [];
   const trimmed = html.trim();
   if (trimmed.length === 0) return [];
-  return expandContainers(trimmed, 'html', htmlBlocksPlain, htmlToMdastBlocks);
+  return expandContainers(
+    trimmed,
+    'html',
+    (html, nested) =>
+      htmlBlocksPlain(html, nested ? { ...HANDLERS, ...nestedHandlers(nested) } : HANDLERS),
+    htmlToMdastBlocks
+  );
 }
 
 /**
@@ -646,12 +976,17 @@ function wrapPlaygrounds(nodes: RootContent[], flow: boolean): RootContent[] {
  * `<details>` (see {@link markPlaygroundFences}, {@link wrapPlaygrounds}). With
  * no playground fence this is exactly {@link convertMarkdownSegment}.
  */
-function markdownBlocksPlain(md: string): RootContent[] {
+function markdownBlocksPlain(md: string, nested?: NestedContainers): RootContent[] {
   const tree = parseMarkdown(md);
   const { specs, prop } = markPlaygroundFences(tree, md);
-  if (specs.length === 0) return lowerMarkdownTree(tree);
+  let handlers = HANDLERS;
+  if (nested) {
+    extractNestedMarkdown(tree, nested);
+    handlers = { ...handlers, ...nestedHandlers(nested) };
+  }
+  if (specs.length === 0) return lowerMarkdownTree(tree, handlers);
   return wrapPlaygrounds(
-    lowerMarkdownTree(tree, { ...HANDLERS, pre: playgroundPre(specs, prop) }),
+    lowerMarkdownTree(tree, { ...handlers, pre: playgroundPre(specs, prop) }),
     true
   );
 }
