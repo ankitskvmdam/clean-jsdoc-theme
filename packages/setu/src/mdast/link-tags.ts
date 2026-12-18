@@ -1,5 +1,6 @@
 /**
- * Inline `{@link}` / `{@linkcode}` / `{@linkplain}` rewriting over an mdast tree.
+ * Inline `{@link}` / `{@linkcode}` / `{@linkplain}` / `{@tutorial}` rewriting
+ * over an mdast tree.
  *
  * JSDoc inline link tags survive into the mdast as plain `text` runs (dwar's
  * `preprocessJsdocInlineTags` and `remarkInlineTags` only show the ones MDX
@@ -45,18 +46,31 @@ function hasChildren(node: unknown): node is HasChildren {
  *   4 tag     5 target 6 label   (bare branch)
  */
 const TAG_RE =
-  /\[([^\]]*)\]\{@(link|linkcode|linkplain)\s+([^}]+)\}|\{@(link|linkcode|linkplain)\s+([^}|]+?)(?:[|\s]([^}]*))?\}/g;
+  /\[([^\]]*)\]\{@(link|linkcode|linkplain|tutorial)\s+([^}]+)\}|\{@(link|linkcode|linkplain|tutorial)\s+([^}|]+?)(?:[|\s]([^}]*))?\}/g;
 
-type Tag = 'link' | 'linkcode' | 'linkplain';
+type Tag = 'link' | 'linkcode' | 'linkplain' | 'tutorial';
+
+/**
+ * Resolves a `{@tutorial name}` to its guide page href + title (the same
+ * resolver the `@tutorial` block tag uses), or `null` when the name is unknown.
+ */
+export type TutorialResolver = (name: string) => { href: string; title: string } | null;
 
 /**
  * Whether `value` carries at least one `{@link}` / `{@linkcode}` /
- * `{@linkplain}` tag (either shape). `TAG_RE` is global/stateful, so its
- * `lastIndex` is reset before and after the probe.
+ * `{@linkplain}` tag (either shape); a `{@tutorial}` alone does not count.
+ * `TAG_RE` is global/stateful, so its `lastIndex` is reset before and after
+ * the probe.
  */
 export function hasLinkTag(value: string): boolean {
   TAG_RE.lastIndex = 0;
-  const hit = TAG_RE.test(value);
+  let hit = false;
+  for (let m = TAG_RE.exec(value); m; m = TAG_RE.exec(value)) {
+    if ((m[2] ?? m[4]) !== 'tutorial') {
+      hit = true;
+      break;
+    }
+  }
   TAG_RE.lastIndex = 0;
   return hit;
 }
@@ -76,7 +90,8 @@ export function hasLinkTag(value: string): boolean {
  */
 export function linkTagsToPhrasing(
   value: string,
-  resolve: (target: string) => ResolvedLink | null
+  resolve: (target: string) => ResolvedLink | null,
+  resolveTutorial?: TutorialResolver
 ): PhrasingContent[] {
   TAG_RE.lastIndex = 0;
   let match = TAG_RE.exec(value);
@@ -105,7 +120,7 @@ export function linkTagsToPhrasing(
       label = match[6] ?? '';
     }
 
-    out.push(buildNode(tag, target.trim(), label.trim(), resolve));
+    out.push(buildNode(tag, target.trim(), label.trim(), resolve, resolveTutorial));
 
     cursor = TAG_RE.lastIndex;
     match = TAG_RE.exec(value);
@@ -122,14 +137,24 @@ export function linkTagsToPhrasing(
  * Build the node for a single matched tag. Resolved targets become a `link`
  * (monospaced child for `@linkcode`, plain text otherwise); unresolved targets
  * fall back to an `inlineCode` span carrying the label or target.
+ *
+ * A `{@tutorial}` resolves only through `resolveTutorial` (never the `{@link}`
+ * registry) and is labelled with the label or, failing that, the tutorial's
+ * title. The title is a `text` node, so it is escaped on serialization like
+ * any other label.
  */
 function buildNode(
   tag: Tag,
   target: string,
   label: string,
-  resolve: (target: string) => ResolvedLink | null
+  resolve: (target: string) => ResolvedLink | null,
+  resolveTutorial?: TutorialResolver
 ): Link | Text | ReturnType<typeof inlineCode> {
   const displayLabel = label || target;
+  if (tag === 'tutorial') {
+    const tutorial = resolveTutorial?.(target);
+    return tutorial ? link(tutorial.href, text(label || tutorial.title)) : inlineCode(displayLabel);
+  }
   const resolved = resolve(target);
   if (resolved) {
     const child = tag === 'linkcode' ? inlineCode(displayLabel) : text(displayLabel);
@@ -148,23 +173,28 @@ function buildNode(
  */
 export function resolveLinkTags(
   tree: Root,
-  resolve: (target: string) => ResolvedLink | null
+  resolve: (target: string) => ResolvedLink | null,
+  resolveTutorial?: TutorialResolver
 ): void {
-  walk(tree, resolve);
+  walk(tree, resolve, resolveTutorial);
 }
 
-function walk(parent: HasChildren, resolve: (target: string) => ResolvedLink | null): void {
+function walk(
+  parent: HasChildren,
+  resolve: (target: string) => ResolvedLink | null,
+  resolveTutorial?: TutorialResolver
+): void {
   const children = parent.children;
   const next: (RootContent | PhrasingContent)[] = [];
 
   for (const child of children) {
     if (child.type === 'text') {
-      next.push(...linkTagsToPhrasing(child.value, resolve));
+      next.push(...linkTagsToPhrasing(child.value, resolve, resolveTutorial));
     } else if (child.type === 'code' || child.type === 'inlineCode') {
       // Never rewrite a tag shown literally inside a code span/block.
       next.push(child);
     } else {
-      if (hasChildren(child)) walk(child, resolve);
+      if (hasChildren(child)) walk(child, resolve, resolveTutorial);
       next.push(child);
     }
   }

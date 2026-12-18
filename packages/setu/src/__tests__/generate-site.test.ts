@@ -1123,6 +1123,34 @@ describe('generateSite — tutorials', () => {
   });
 });
 
+describe('generateSite — inline {@tutorial} in bodies (#407)', () => {
+  it('links a known tutorial in a class description and a doc body; an unknown stays code', () => {
+    const collection = makeCollection([
+      {
+        kind: 'class',
+        name: 'Widget',
+        longname: 'Widget',
+        scope: 'global',
+        comment: '/** cls */',
+        classdesc: 'Read {@tutorial intro}, {@tutorial intro|the guide} and {@tutorial missing}.',
+      },
+    ]);
+    const manifest = generateSite(collection, {
+      tutorials: [{ name: 'intro', title: 'Tutorial Intro', type: 'markdown', content: '# Intro' }],
+      docs: [{ path: 'notes', content: 'See {@tutorial intro}.', type: 'markdown' }],
+    });
+    const widget = manifest.pages.find((p) => p.frontmatter.title === 'Widget')!;
+    expect(widget.body).toContain('[Tutorial Intro](/tutorials/intro)');
+    expect(widget.body).toContain('[the guide](/tutorials/intro)');
+    expect(widget.body).toContain('`missing`');
+    // The prose body (frontmatter `description` is a separate, raw-source path).
+    expect(widget.body.slice(widget.body.indexOf('# Widget'))).not.toContain('@tutorial');
+    const notes = manifest.pages.find((p) => p.slug === 'notes')!;
+    expect(notes.body).toContain('[Tutorial Intro](/tutorials/intro)');
+    expect(notes.body.slice(notes.body.indexOf('---', 3))).not.toContain('@tutorial');
+  });
+});
+
 describe('generateSite — @playground threading (end-to-end)', () => {
   // A documented global function with an @example and an @playground tag. This
   // exercises the full path: generateSite opts → makePlaygroundResolver →

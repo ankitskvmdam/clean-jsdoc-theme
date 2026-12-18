@@ -381,7 +381,7 @@ export function renderContainerPage(
     playgroundFor,
     flavor,
   });
-  if (resolveLink) resolveLinkTags(tree, resolveLink);
+  if (resolveLink) resolveLinkTags(tree, resolveLink, resolveTutorial);
 
   const title = view.doclet.name ?? view.doclet.longname ?? longname;
   // The frontmatter description (page <meta> + search excerpt) is derived from
