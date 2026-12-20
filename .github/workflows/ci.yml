@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4 # reads packageManager (pnpm@9) from package.json
+      - uses: pnpm/action-setup@v6 # reads packageManager (pnpm@11) from package.json
 
       - uses: actions/setup-node@v4
         with:

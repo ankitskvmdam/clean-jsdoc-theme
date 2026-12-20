@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for contributing to `clean-jsdoc-theme`! This is a pnpm@9 + Turborepo
+Thanks for contributing to `clean-jsdoc-theme`! This is a pnpm@11 + Turborepo
 monorepo. The default branch is **`master`**.
 
 ## Getting started
