@@ -1,6 +1,6 @@
 # Releasing
 
-This monorepo (pnpm@9 + Turborepo) uses [Changesets](https://github.com/changesets/changesets)
+This monorepo (pnpm@11 + Turborepo) uses [Changesets](https://github.com/changesets/changesets)
 to drive versioning and changelogs, and a **tag-based** GitHub Actions workflow
 to publish to npm. The default branch is **`master`**.
 
@@ -190,17 +190,14 @@ Gotchas, from npm's docs:
   expires, so configure the publishers right before tagging (or re-running).
 - `repository.url` in each `package.json` must match the GitHub repo exactly
   (all eight already use `git+https://github.com/ankitskvmdam/clean-jsdoc-theme.git`).
-- Trusted publishing needs **npm ≥ 11.5.1**; Node 22 bundles npm 10, so the
-  workflow runs `npm install -g npm@^11.5.1` first and fails fast if the result
-  isn't npm 11.5+. `changeset publish` runs `pnpm publish`, which shells out to
-  that global `npm`. Keep it on **npm 11**: npm 12 rejects the `--git-checks`
-  flag pnpm forwards (`EUNKNOWNCONFIG`), which is what broke the v5.2.1 run.
+- `changeset publish` runs `pnpm publish`, which handles OIDC trusted
+  publishing directly in pnpm 11 without shelling out to the global `npm`.
 - Self-hosted runners and reusable (`workflow_call`) workflows aren't supported.
 - Once the publishers work, set each package to *Require two-factor
   authentication and disallow tokens* and revoke the old automation token.
 
 Provenance attestations are emitted automatically on this path (public repo →
-public package); `NPM_CONFIG_PROVENANCE: true` stays set as a belt-and-braces.
+public package); `PNPM_CONFIG_PROVENANCE: true` stays set as a belt-and-braces.
 
 ### Branch protection
 
